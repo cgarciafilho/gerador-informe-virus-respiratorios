@@ -15,3 +15,4 @@ acumulado/
 *.xlsx
 *.pptx
 !tests/**/*.csv
+!app/tabelas/*.csv
