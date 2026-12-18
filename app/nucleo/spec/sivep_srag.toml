@@ -1,0 +1,45 @@
+sistema = "sivep_srag"
+descricao = "SIVEP-Gripe, SRAG hospitalizado"
+formatos_data = ["%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%Y%m%d", "%d%m%Y"]
+manter = [
+  "DT_NOTIFIC", "SEM_NOT", "DT_SIN_PRI", "SEM_PRI", "SG_UF_NOT", "CO_MUN_NOT",   "CO_REGIONA", "CO_UNI_NOT", "DT_DIGITA",
+  "TEM_CPF", "ESTRANG", "CS_SEXO", "NU_IDADE_N", "TP_IDADE", "CS_GESTANT", "CS_RACA", "POV_CT", "CS_ESCOL_N",
+  "PAC_COCBO",
+  "SG_UF", "CO_RG_RESI", "CO_MUN_RES", "CS_ZONA", "CO_PAIS",
+  "NOSOCOMIAL", "AVE_SUINO", "FEBRE", "TOSSE", "GARGANTA", "DISPNEIA", "DESC_RESP", "SATURACAO", "DIARREIA",
+  "VOMITO", "DOR_ABD", "FADIGA", "PERD_OLFT", "PERD_PALA", "OUTRO_SIN", "FATOR_RISC", "PUERPERA", "CARDIOPATI",
+  "HEMATOLOGI", "SIND_DOWN", "HEPATICA", "ASMA", "DIABETES", "NEUROLOGIC", "PNEUMOPATI", "IMUNODEPRE", "RENAL",
+  "OBESIDADE", "OBES_IMC", "TABAG", "OUT_MORBI",
+  "VACINA_COV", "DOSE_1_COV", "DOSE_2_COV", "DOSE_REF", "DOSE_2REF", "DOSE_ADIC", "DOS_RE_BI", "FAB_COV1",
+  "FAB_COV2", "FAB_COVRF", "FAB_COVRF2", "FAB_ADIC", "FAB_RE_BI", "FNT_IN_COV", "VACINA", "DT_UT_DOSE", "MAE_VAC",
+  "DT_VAC_MAE", "M_AMAMENTA", "DT_DOSEUNI", "DT_1_DOSE", "DT_2_DOSE",
+  "ANTIVIRAL", "TP_ANTIVIR", "DT_ANTIVIR", "TRAT_COV", "TIPO_TRAT", "DT_TRT_COV",
+  "HOSPITAL", "DT_INTERNA", "SG_UF_INTE", "CO_RG_INTE", "CO_MU_INTE",   "CO_UN_INTE", "UTI", "DT_ENTUTI", "DT_SAIDUTI", "SUPORT_VEN", "RAIOX_RES", "DT_RAIOX", "TOMO_RES", "DT_TOMO",
+  "AMOSTRA", "DT_COLETA", "TP_AMOSTRA", "TP_TES_AN", "DT_RES_AN", "RES_AN", "CO_LAB_AN", "POS_AN_FLU", "TP_FLU_AN",
+  "POS_AN_OUT", "AN_SARS2", "AN_VSR", "AN_PARA1", "AN_PARA2", "AN_PARA3", "AN_ADENO", "AN_OUTRO", "PCR_RESUL",
+  "DT_PCR", "POS_PCRFLU", "TP_FLU_PCR", "PCR_FLUASU", "PCR_FLUBLI", "POS_PCROUT", "PCR_SARS2", "PCR_VSR",
+  "PCR_PARA1", "PCR_PARA2", "PCR_PARA3", "PCR_PARA4", "PCR_ADENO", "PCR_METAP", "PCR_BOCA", "PCR_RINO", "PCR_OUTRO",
+  "CO_LAB_PCR", "TP_AM_SOR", "DT_CO_SOR", "TP_SOR", "RES_IGG", "RES_IGM", "RES_IGA", "DT_RES",
+  "SURTO_SG", "CO-DETEC", "CLASSI_FIN", "CRITERIO", "EVOLUCAO", "DT_EVOLUCA", "DT_ENCERRA",
+  "VG_OMS", "VG_LIN", "VG_MET", "VG_CODLAB", "VG_DTRES", "VG_ENC", "VG_REINF", "VG_CODDEST",
+  "VG_CODEST",
+]
+[identificacao]
+cpf = ["NU_CPF"]
+cns = ["NU_CNS"]
+nome = ["NM_PACIENT"]
+data_nascimento = ["DT_NASC"]
+sexo = ["CS_SEXO"]
+data_referencia_idade = ["DT_SIN_PRI", "DT_NOTIFIC"]
+registro = [["NU_NOTIFIC"], ["CO_MUN_NOT", "ID_MUNICIP"]]
+validar_digito_cns = true
+[sexo_mapa]
+M = ["M", "1", "MASCULINO"]
+F = ["F", "2", "FEMININO"]
+[pseudonimos_extra.do_id]
+colunas = ["NU_DO"]
+[pseudonimos_extra.gal_req_id]
+colunas = ["REQUI_GAL"]
+[categorias_liberadas]
+arquivo = "../liberados/sivep_srag_outro_agente.csv"
+colunas = ["DS_AN_OUT", "DS_PCR_OUT", "CLASSI_OUT", "FLUASU_OUT", "FLUBLI_OUT"]

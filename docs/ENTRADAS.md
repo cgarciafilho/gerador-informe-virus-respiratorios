@@ -9,7 +9,7 @@ Dois arquivos por edição: ano corrente e ano anterior.
 
 | Uso | Colunas |
 |---|---|
-| Semana e corte | `DT_SIN_PRI`, `SEM_PRI`, `DT_DIGITA` |
+| Semana e corte | `DT_SIN_PRI`, `DT_NOTIFIC`, `DT_DIGITA` |
 | Residência | `SG_UF`, `CO_MUN_RES` |
 | Classificação | `CLASSI_FIN` |
 | Sexo e idade | `CS_SEXO`, `NU_IDADE_N`, `TP_IDADE`, `DT_NASC` |
@@ -21,14 +21,17 @@ Dois arquivos por edição: ano corrente e ano anterior.
 ## 2. Exames de vírus respiratórios (GAL), `.csv`
 
 Relatório de exames com 68 colunas, em lotes de até 90 dias. O programa junta o lote novo ao acumulado: a requisição que
-reaparece é trocada inteira pela versão mais nova.
+reaparece é trocada inteira pela versão mais nova. Os lotes de uma
+mesma rodada podem se sobrepor: a linha idêntica conta uma vez. Da versão antiga de uma requisição trocada fica só a linha
+liberada antes da primeira liberação da rodada nova.
 
 | Uso | Colunas |
 |---|---|
 | Unidade de contagem (só em memória) | `Requisição` |
 | Semana e corte | `Data da Coleta`, `Data da Liberação` |
 | Residência | `Estado de Residência`, `IBGE Município de Residência` |
-| Resultado | `Influenza A`, `Influenza B`, `Coronavírus SARS-CoV2`, `Vírus Sincicial Respiratório`, `Rinovírus`, `Adenovírus`, `Metapneumovírus` |
+| Resultado | `Influenza A`, `Influenza B`, `Coronavírus SARS-CoV2`, `Vírus Sincicial Respiratório`, `Rinovírus`, `Adenovírus`, `Metapneumovírus`; subtipagem: `Vírus sincicial respiratório A`, `Vírus sincicial respiratório B` |
+| Sexo e idade | `Sexo`, `Idade`, `Tipo Idade` |
 
 Valores de resultado contados: `Detectável` e `Não Detectável`.
 

@@ -1,6 +1,7 @@
 # Gerador do informe de vírus respiratórios (SIVEP-Gripe + GAL)
 
-**Em construção: ainda não há programa para usar.** Este repositório vai guardar o programa que gera, a cada edição, as
+**Em construção.** Já roda a parte que lê as exportações e grava os números e as séries; figuras, tabelas auxiliares,
+`.pptx` e o pacote para Windows ainda não existem. Este repositório vai guardar o programa que gera, a cada edição, as
 figuras e as tabelas auxiliares do informe de vírus respiratórios da vigilância epidemiológica da Secretaria da Saúde do
 Ceará (SESA-CE). A montagem do documento e a redação do texto continuam com a equipe.
 
@@ -36,6 +37,32 @@ O programa guarda, na própria pasta, o acumulado do GAL das edições anteriore
 - **Vírus nos casos de SRAG:** casos com o vírus por RT-PCR sobre os casos com algum vírus identificado na ficha.
 - **Período:** da mesma semana epidemiológica do ano anterior até a semana da edição; "últimas quatro semanas" são as
   quatro finais.
+
+## Como rodar (parte já pronta)
+
+Precisa de Python 3.11 ou mais novo e dos pacotes de `requirements.txt`.
+
+    python app/rodar_informe.py --numero 30 --ano 2026 --se 49 --ate 2026-12-16 --ate-gal 2026-12-15 \
+        --srag SRAG_2025.dbf SRAG_2026.dbf --gal lote_novo_1.csv lote_novo_2.csv
+
+`--ate` é a última data de digitação aceita no SIVEP-Gripe e `--ate-gal` a última data de liberação aceita no GAL. Saem,
+em `trabalho/saida/informe_<número>_<data>/`: `numeros.json`, `series.json`, `numeros_e_series.xlsx` (uma aba de números,
+com numerador, denominador e a regra de cada um, e uma aba por série) e `registro.txt`. Só contagens.
+
+A pasta `trabalho/acumulado/` guarda cópias das exportações do GAL como vieram, com dados de pacientes, para juntar aos
+lotes das edições seguintes. Ela fica no computador de quem roda e não se compartilha; o `.gitignore` a deixa fora.
+
+O programa para, sem gravar saída, quando falta uma coluna que ele usa (e diz qual), quando há três dias seguidos ou mais
+sem coleta no período dos lotes (lote faltando), quando uma exportação nova apagaria resultado de vírus já guardado e
+quando a data de corte é anterior ao fim da semana do informe.
+
+## Testes
+
+    python tests/testar.py
+
+Os testes criam exportações inventadas (nenhuma pessoa real) com casos plantados: segunda ficha da mesma pessoa em menos
+de 30 dias, residente de outro estado, ficha digitada depois do corte, requisição com duas linhas, a mesma linha em dois
+lotes, exames da semana 53, lote repetido, lote faltando e coluna faltando.
 
 ## Licença
 

@@ -1,0 +1,108 @@
+"""Testes do programa com arquivos inventados. Uso: python tests/testar.py   (sai com código 1 se algum falhar)
+
+As contagens esperadas vêm das anotações do gerador (tests/inventar.py), não do programa.
+"""
+import contextlib
+import io
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(AQUI.parent / "app"))
+sys.path.insert(0, str(AQUI))
+
+import inventar  # noqa: E402
+import rodar_informe  # noqa: E402
+
+FALHAS = []
+BASE = ["--numero", "30", "--ano", "2026", "--se", "49", "--ate", "2026-12-16", "--ate-gal", "2026-12-15", "--rodada", "2026-12-16"]
+
+
+def confere(ok: bool, o_que: str) -> None:
+    print(("ok    " if ok else "FALHA ") + o_que)
+    if not ok:
+        FALHAS.append(o_que)
+
+
+def rodar(pasta: Path, srag: list[Path], gal: list[Path], *mais: str) -> tuple[int, str]:
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = rodar_informe.main(BASE + ["--pasta", str(pasta), "--srag", *map(str, srag), "--gal", *map(str, gal), *mais])
+    return rc, out.getvalue()
+
+
+def ler(pasta: Path) -> tuple[dict, dict]:
+    d = pasta / "saida" / "informe_30_2026-12-16"
+    return json.loads((d / "numeros.json").read_text(encoding="utf-8")), json.loads((d / "series.json").read_text(encoding="utf-8"))
+
+
+def main() -> int:
+    with tempfile.TemporaryDirectory(prefix="informe_teste_") as t:
+        tmp = Path(t)
+        ent = tmp / "entrada"
+        ent.mkdir()
+        srag, es = inventar.srag(ent)
+        gal, eg = inventar.gal(ent)
+
+        rc, txt = rodar(tmp / "a", srag, gal)
+        confere(rc == 0, "T1 rodada completa termina sem parar")
+        if rc:
+            print(txt)
+            return 1
+        n, s = ler(tmp / "a")
+        confere(n["srag.casos"]["valor"] == es["periodo"], f"T2 casos no período = esperado ({es['periodo']}): segunda ficha em 10 dias sai, em 60 dias fica")
+        confere(n["srag4.casos"]["valor"] == es["quatro"], f"T3 casos nas quatro semanas = esperado ({es['quatro']}): outro estado e digitada depois do corte não contam")
+        confere(n["gal.amostras"]["valor"] == eg["amostras"], f"T4 amostras = esperado ({eg['amostras']}): requisição com duas linhas e linha repetida em dois lotes contam uma vez; outro estado não conta")
+        confere(n["gal.positivas"]["valor"] == eg["positivas"], f"T5 amostras positivas = esperado ({eg['positivas']})")
+        confere(s["gal"]["202553"]["amostras"] == eg["se53"] == 21, "T6 exames da SE 53/2025 (28/12 a 03/01) ficam na SE 53")
+        confere(sum(v["amostras"] for v in s["gal"].values()) == n["gal.amostras"]["valor"] and len(s["gal"]) == 54, "T7 série semanal do GAL: 54 semanas que somam o total")
+        confere(sum(sum(v.values()) for v in s["classe"].values()) == n["srag.casos"]["valor"], "T8 série semanal de SRAG por classificação soma o total")
+        confere(sum(s["mun"].values()) == n["srag4.casos"]["valor"], "T9 municípios somam os casos das quatro semanas")
+
+        rc2, _ = rodar(tmp / "b", srag[::-1], gal[::-1])
+        n2, s2 = ler(tmp / "b")
+        confere(rc2 == 0 and n2 == n and {k: v for k, v in s2.items() if k != "sivep"} == {k: v for k, v in s.items() if k != "sivep"},
+                "T10 a ordem dos arquivos na linha de comando não muda nenhum número")
+
+        rc3, txt3 = rodar(tmp / "a", srag, gal)
+        n3, _ = ler(tmp / "a")
+        confere(rc3 == 0 and n3 == n and txt3.count("já estava guardado") == len(gal), "T11 lote do GAL repetido não entra de novo e os números ficam iguais")
+        confere(len(list((tmp / "a" / "acumulado" / "gal").glob("*/*"))) == len(gal), "T12 pasta do acumulado guarda cada lote uma vez")
+
+        rc4, _ = rodar(tmp / "a", srag, [])
+        confere(rc4 == 0 and ler(tmp / "a")[0] == n, "T13 sem lote novo, vale o acumulado")
+
+        (tmp / "entrada_sem").mkdir()
+        sem, _ = inventar.srag(tmp / "entrada_sem", sem_coluna="CLASSI_FIN")
+        rc5, txt5 = rodar(tmp / "c", sem, gal)
+        confere(rc5 == 1 and "PAROU" in txt5 and "CLASSI_FIN" in txt5 and not (tmp / "c" / "saida").exists(), "T14 coluna que falta: para, diz qual e não grava saída")
+
+        rc6, txt6 = rodar(tmp / "d", srag, gal[:1] + gal[2:])
+        confere(rc6 == 1 and "sem coleta" in txt6, "T15 lote do meio faltando (dias sem coleta): para")
+
+        rc7, txt7 = rodar(tmp / "e", srag, gal, "--ate", "2026-12-10")
+        confere(rc7 == 1 and "anterior ao fim da SE" in txt7, "T16 corte antes do fim da semana do informe: para")
+
+        import re
+        saida = tmp / "a" / "saida" / "informe_30_2026-12-16"
+        textos = "".join(p.read_text(encoding="utf-8") for p in saida.glob("*") if p.suffix in (".json", ".txt"))
+        from openpyxl import load_workbook
+        wb = load_workbook(saida / "numeros_e_series.xlsx", read_only=True)
+        textos += " ".join(str(c) for ws in wb.worksheets for row in ws.iter_rows(values_only=True) for c in row if c is not None)
+        achados = re.findall(r"INVENTADA|FICTICIA|SINTETICA|IMAGINARIA|(?<![\d.,])(?:\d{11}|\d{15}|9\d{8})(?![\d.,])", textos)
+        confere(not achados, f"T17 saídas sem nome, CPF, CNS ou número de requisição (padrões achados: {len(achados)})")
+        confere(bool(re.search(r"(?<![\d.,])\d{11}(?![\d.,])", "cpf 12345678901 x")) and not re.search(r"(?<![\d.,])\d{11}(?![\d.,])", "49.55653343669"),
+                "T17b o padrão de CPF pega um número de 11 dígitos e não pega casas decimais")
+        confere(sorted(p.name for p in saida.iterdir()) == ["numeros.json", "numeros_e_series.xlsx", "registro.txt", "series.json"], "T18 só os quatro arquivos previstos na saída")
+        rc8, _ = rodar(tmp / "f", srag, gal, "--saida", str(tmp / "fora"))
+        confere(rc8 == 0 and (tmp / "fora" / "informe_30_2026-12-16" / "numeros.json").is_file() and not (tmp / "f" / "saida").exists(),
+                "T19 --saida leva as saídas para outra pasta")
+    print(f"\n{len(FALHAS)} falha(s)")
+    return 1 if FALHAS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

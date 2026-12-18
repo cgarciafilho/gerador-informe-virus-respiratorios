@@ -1,0 +1,54 @@
+sistema = "gal"
+descricao = "GAL / Lacen-CE, exames de vírus respiratórios"
+formatos_data = ["%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%Y%m%d", "excel_serial"]
+colunas_data = ["Data da Solicitação", "Data do 1º Sintomas", "Data Última Dose", "Data Uso Antibiótico",
+  "Data Notificação Sinan", "Data Notificação Gal", "Data de Cadastro", "Data da Coleta", "Data do Encaminhamento",
+  "Data do Recebimento", "Data Início do Processamento", "Data do Processamento", "Data da Liberação"]
+manter = [
+  "Requisição Correlativo (S/N)", "CNES Laboratório de Cadastro", "CNES Unidade Solicitante",
+  "IBGE Município Solicitante", "Estado do Solicitante", "Agravo da Requisição", "Data da Solicitação",
+  "Data do 1º Sintomas", "Tomou Vacina", "Data Última Dose", "Finalidade", "Usou Medicamento",
+  "Data Uso Antibiótico",
+  "CID Agravo Sinan", "Data Notificação Sinan", "CNES Unidade Notificação Sinan",
+  "IBGE Município Notificação SINAN", "CID Agravo Gal", "Data Notificação Gal",
+  "CNES Unidade Notificação Gal", "IBGE Município Notificação Gal",
+  "Idade", "Tipo Idade", "Sexo", "Idade Gestacional", "Raça/Cor",
+  "IBGE Município de Residência", "Estado de Residência", "Zona",
+  "Exame", "Metodologia", "Exame Condicionado (S/N)", "Exame Restrito (S/N)", "Exame Complementar (S/N)",
+  "Exame Correlativo (S/N)", "Data de Cadastro", "Data da Coleta", "Reteste",
+  "Data do Encaminhamento", "Data do Recebimento", "Data Início do Processamento", "Data do Processamento",
+  "CNES Laboratório responsável", "CNES Laboratório de Execução", "Data da Liberação",
+  "Influenza A", "Influenza B", "Coronavírus SARS-CoV2", "Coronavírus 229E", "Coronavírus NL63",
+  "Coronavírus HKU1", "Coronavírus OC43", "Adenovírus", "Vírus Sincicial Respiratório", "Metapneumovírus",
+  "Rinovírus", "Bocavírus", "Enterovírus", "Parainfluenza tipo 1", "Parainfluenza tipo 2", "Parainfluenza tipo 3",
+  "Parainfluenza tipo 4", "Coronavírus", "Influenza A (H1N1)pdm09", "Metapneumovírus humano A",
+  "Metapneumovírus humano B", "Mycoplasma pneumoniae", "Parechovírus humano", "Vírus sincicial respiratório A",
+  "Vírus sincicial respiratório B", "Influenza A (H3/sazonal)", "Influenza A (H5N1)", "Influenza A (H7N9)",
+  "Parainfluenza",
+  "se_coleta", "ano_coleta", "superintendencia_resid", "coads_resid", "superintendencia_solic", "coads_solic",
+]
+[identificacao]
+cns = ["CNS do Paciente"]
+nome = ["Paciente"]
+data_nascimento = ["Data de Nascimento"]
+sexo = ["Sexo"]
+cpf = ["CPF do Paciente", "Documento Paciente 1"]
+data_referencia_idade = ["Data do 1º Sintomas", "Data da Coleta"]
+registro = [["Requisição"]]
+validar_digito_cns = true
+[sexo_mapa]
+M = ["MASCULINO", "M", "1"]
+F = ["FEMININO", "F", "2"]
+[pseudonimos_extra.gal_req_id]
+colunas = ["Requisição"]
+[pseudonimos_extra.gal_amostra_id]
+colunas = ["Código da Amostra"]
+[pseudonimos_extra.gal_notif_id]
+colunas = ["Núm. Notificação Gal"]
+[pseudonimos_extra.sinan_notif_id]
+colunas = ["Núm. Notificação Sinan"]
+[pseudonimos_extra.gal_num_interno_id]
+colunas = ["Número Interno"]
+[categorias_liberadas]
+arquivo = "../liberados/gal_categorias.csv"
+colunas = ["Material Biológico", "Amostra", "Kit", "Fabricante"]

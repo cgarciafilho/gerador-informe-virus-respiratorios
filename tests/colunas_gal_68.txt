@@ -1,0 +1,68 @@
+Requisição
+Unidade Solicitante
+CNES Unidade Solicitante
+Municipio do Solicitante
+CNS do Paciente
+Paciente
+Data de Nascimento
+Idade
+Tipo Idade
+Sexo
+Idade Gestacional
+Nacionalidade
+Raça/Cor
+Etnia
+Tipo Doc. Paciente 1
+Documento Paciente 1
+Tipo Doc. Paciente 2
+Documento Paciente 2
+Nome da Mãe
+Endereço
+Bairro
+CEP de Residência
+Municipio de Residência
+IBGE Município de Residência
+Estado de Residência
+País de Residência
+Zona
+Telefone de Contato
+Nome da Pesquisa
+Número Interno
+Exame
+Metodologia
+Data de Cadastro
+Material Biológico
+Data da Coleta
+Data da Liberação
+Status Exame
+Observações do Resultado
+Resultado
+Influenza A
+Influenza B
+Coronavírus SARS-CoV2
+Coronavírus 229E
+Coronavírus NL63
+Coronavírus HKU1
+Coronavírus OC43
+Adenovírus
+Vírus Sincicial Respiratório
+Metapneumovírus
+Rinovírus
+Bocavírus
+Enterovírus
+Parainfluenza tipo 1
+Parainfluenza tipo 2
+Parainfluenza tipo 3
+Parainfluenza tipo 4
+Coronavírus
+Influenza A (H1N1)pdm09
+Metapneumovírus humano A
+Metapneumovírus humano B
+Mycoplasma pneumoniae
+Parechovírus humano
+Vírus sincicial respiratório A
+Vírus sincicial respiratório B
+Influenza A (H3/sazonal)
+Influenza A (H5N1)
+Influenza A (H7N9)
+Parainfluenza

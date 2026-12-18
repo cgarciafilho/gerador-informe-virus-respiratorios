@@ -16,3 +16,4 @@ acumulado/
 *.pptx
 !tests/**/*.csv
 !app/tabelas/*.csv
+trabalho/
