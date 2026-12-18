@@ -206,7 +206,7 @@ def sample_table(df: pd.DataFrame, reg: pd.DataFrame) -> tuple[pd.DataFrame, dic
     known = d["cod_mun"].isin(set(reg["cod_mun_res"]))
     info["ce_sem_municipio_valido"] = int((~known).sum())
     d = d[known]
-    dt = pd.to_datetime(d["Data da Coleta"], format="%Y-%m-%d", errors="coerce")   # deid colunas_data (since 2026-10-06)
+    dt = pd.to_datetime(d["Data da Coleta"], format="%Y-%m-%d", errors="coerce")
     dt = dt.fillna(pd.to_datetime(d["Data da Coleta"], format="%d-%m-%Y", errors="coerce"))   # test base of 2026-10-06
     info["sem_data_coleta"] = int(dt.isna().sum())
     info["ultima_coleta"] = str(dt.max().date())
