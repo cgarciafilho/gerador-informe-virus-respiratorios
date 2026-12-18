@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+build/
+dist/
+pasta_de_trabalho.txt
+entrada/
+saida/
+acumulado/
+*.dbf
+*.DBF
+*.csv
+*.zip
+*.xlsx
+*.pptx
+!tests/**/*.csv
