@@ -96,8 +96,8 @@ def main() -> int:
         confere(not achados, f"T17 saídas sem nome, CPF, CNS ou número de requisição (padrões achados: {len(achados)})")
         confere(bool(re.search(r"(?<![\d.,])\d{11}(?![\d.,])", "cpf 12345678901 x")) and not re.search(r"(?<![\d.,])\d{11}(?![\d.,])", "49.55653343669"),
                 "T17b o padrão de CPF pega um número de 11 dígitos e não pega casas decimais")
-        confere(sorted(p.name for p in saida.iterdir()) == sorted(rodar_informe.saidas.PREVISTOS) and len(rodar_informe.saidas.PREVISTOS) == 16,
-                "T18 só os arquivos previstos na saída: números, séries, planilha, registro e seis figuras em SVG e PNG")
+        confere(sorted(p.name for p in saida.iterdir()) == sorted(rodar_informe.saidas.PREVISTOS) and len(rodar_informe.saidas.PREVISTOS) == 18,
+                "T18 só os arquivos previstos na saída: números, séries, duas planilhas, tabelas auxiliares, registro e seis figuras em SVG e PNG")
         rc8, _ = rodar(tmp / "f", srag, gal, "--saida", str(tmp / "fora"))
         confere(rc8 == 0 and (tmp / "fora" / "informe_30_2026-12-16" / "numeros.json").is_file() and not (tmp / "f" / "saida").exists(),
                 "T19 --saida leva as saídas para outra pasta")
@@ -234,6 +234,65 @@ def main() -> int:
             malha.TOPO = original_topo
         confere(rc10 == 1 and "PAROU" in txt10 and "malha" in txt10 and not [q for q in (tmp / "h" / "saida").rglob("*") if q.is_file()],
                 "T38 arquivo da malha alterado: para e não deixa saída")
+
+        # --- tabelas auxiliares e sentinela
+        aux0 = json.loads((saida / "tabelas_auxiliares.json").read_text(encoding="utf-8"))
+        T0 = aux0["tabelas"]
+        confere("sem exportação da sentinela" in txt and "sem exportações de SRAG de anos anteriores" in txt and T0["sentinela"] is None
+                and aux0["sentinela_unidades"] is None and list(T0["anos"]) == ["2025", "2026"],
+                "T39 rodada sem --sentinela e sem --srag-anteriores: sai, o registro diz o que faltou e a tabela por ano só tem 2025 e 2026")
+        confere(aux0["numeros"]["janela.atual"]["valor"] == n["srag4.casos"]["valor"] == sum(m["casos4"] for m in T0["municipios"])
+                and T0["gravidade_total"]["casos"] == n["srag.casos"]["valor"] == sum(m["casos_periodo"] for m in T0["municipios"])
+                and sum(r["amostras"] for r in T0["gal_idade"]) == T0["gal_total"]["amostras"] == sum(s["gal"][str(w)]["amostras"] for w in s["last4"])
+                and sum(sum(v.values()) for v in T0["anos"].values()) >= n["srag.casos"]["valor"],
+                "T40 tabelas auxiliares fecham com os números do informe (janela atual, municípios, gravidade, amostras do GAL)")
+        ant, ea = inventar.srag_anterior(ent, es["_cabecalho"], es["_ficha_de_2026"])
+        sg, esg = inventar.sentinela(ent)
+        rc11, txt11 = rodar(tmp / "i", srag, gal, "--srag-anteriores", str(ant), "--sentinela", str(sg))
+        d11 = tmp / "i" / "saida" / "informe_30_2026-12-16"
+        confere(rc11 == 0, "T41 rodada com exportação de ano anterior e sentinela termina sem parar")
+        if rc11:
+            print(txt11)
+            return 1
+        aux = json.loads((d11 / "tabelas_auxiliares.json").read_text(encoding="utf-8"))
+        T = aux["tabelas"]
+        n11 = json.loads((d11 / "numeros.json").read_text(encoding="utf-8"))
+        confere(n11 == n and sum(T["anos"]["2024"].values()) == ea["2024"] and T["anos"]["2025"] == T0["anos"]["2025"] and T["anos"]["2026"] == T0["anos"]["2026"],
+                f"T42 ano anterior: {ea['2024']} casos de 2024 na tabela por ano; ficha repetida na exportação nova e ficha de 2025 no arquivo antigo não contam; os 93 números não mudam")
+        sem = T["sentinela"]["semanas"]
+        tot = {k: sum(w[k] for w in sem.values()) for k in ("fichas", "analisadas", "positivas", "flu_a")}
+        confere(tot == {k: esg[k] for k in tot} and T["sentinela"]["unidades"] == 3 and esg["fora_nao_sentinela"] == 10 and esg["digitadas_depois"] == 5,
+                f"T43 sentinela: {esg['fichas']} fichas, {esg['analisadas']} analisadas, {esg['positivas']} positivas; unidade não sentinela e digitadas depois do corte ficam fora")
+        U = {u["unidade"]: sum(w["fichas"] for w in u["semanas"].values()) for u in aux["sentinela_unidades"]}
+        confere(U == {"Fortaleza A": esg["por_unidade"]["1111111"], "Fortaleza B": esg["por_unidade"]["2222222"], "Sobral B": esg["por_unidade"]["3333333"]}
+                and sum(U.values()) == esg["fichas"],
+                "T44 sentinela por unidade: município e letra pela ordem do código entre as unidades do arquivo (a de Sobral sem ficha em 2026 fica com o A); soma = total")
+        from openpyxl import load_workbook
+        wb = load_workbook(d11 / "tabelas_auxiliares.xlsx", read_only=True)
+        celulas = " ".join(str(c) for ws in wb.worksheets for linha in ws.iter_rows(values_only=True) for c in linha if c is not None)
+        abas = [ws.title for ws in wb.worksheets]
+        wb.close()
+        tudo11 = celulas + (d11 / "tabelas_auxiliares.json").read_text(encoding="utf-8") + (d11 / "registro.txt").read_text(encoding="utf-8")
+        import re
+        soltos = set(re.findall(r"(?<![\d.,])\d+(?![\d])", tudo11))      # números inteiros como aparecem; casa decimal (33,3333333) não é código
+        confere(not any(u in soltos for u in inventar.UNIDADES) and "49" in soltos and "sentinela_unidade" in abas and "casos_por_ano" in abas,
+                "T45 nenhum código de unidade nas tabelas auxiliares, na planilha nem no registro")
+
+        def unidade_na_planilha(d: Path) -> None:
+            wb = load_workbook(d / "tabelas_auxiliares.xlsx")
+            wb["sentinela_unidade"]["A2"] = "unidade 1111111"
+            wb.save(d / "tabelas_auxiliares.xlsx")
+
+        dp = tmp / "plantado" / "unidade"
+        shutil.copytree(d11, dp)
+        limpo = saidas.conferir(dp, set(), set(), {q.name for q in srag + gal + [ant, sg]}, frozenset(), set(inventar.UNIDADES))
+        unidade_na_planilha(dp)
+        pr = saidas.conferir(dp, set(), set(), {q.name for q in srag + gal + [ant, sg]}, frozenset(), set(inventar.UNIDADES))
+        confere(limpo == [] and len(pr) == 1 and "unidade sentinela" in pr[0] and "1111111" not in pr[0], "T46 código de unidade plantado na planilha: pego, sem repetir o código")
+        ruim, _ = inventar.sentinela(ent, codigo_ruim=True)
+        rc12, txt12 = rodar(tmp / "j", srag, gal, "--sentinela", str(ruim))
+        confere(rc12 == 1 and "PAROU" in txt12 and "PCR_RESUL" in txt12 and not [q for q in (tmp / "j" / "saida").rglob("*") if q.is_file()],
+                "T47 sentinela com código fora do dicionário: para, diz a coluna e não deixa saída")
     print(f"\n{len(FALHAS)} falha(s)")
     return 1 if FALHAS else 0
 

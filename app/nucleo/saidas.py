@@ -8,6 +8,7 @@ o programa abre o que gravou e procura
   (c) qualquer valor de identificação lido nesta rodada: CPF, CNS, número de ficha, requisição e outros códigos com 8
       caracteres ou mais e algum dígito, e nome de paciente com 3 palavras ou mais (sem contar de, da, do, dos, das, e).
       O código só de dígitos é procurado também com pontuação no meio (123.456.789-01).
+  (d) código de unidade sentinela lido nesta rodada, escrito como texto (chave, célula ou linha).
 Se achar, quem chamou apaga as saídas e para. As mensagens dizem o tipo e a contagem, nunca o valor.
 Das figuras, o SVG é lido por inteiro (textos e atributos); o PNG é imagem, desenhada do SVG já conferido, e não é lido.
 
@@ -22,7 +23,8 @@ import pandas as pd
 from . import leitura as dc
 
 FIGURAS = tuple(f"figura_{n}.{ext}" for n in range(1, 7) for ext in ("png", "svg"))
-PREVISTOS = tuple(sorted(("numeros.json", "numeros_e_series.xlsx", "registro.txt", "series.json") + FIGURAS))
+PREVISTOS = tuple(sorted(("numeros.json", "numeros_e_series.xlsx", "registro.txt", "series.json", "tabelas_auxiliares.json",
+                          "tabelas_auxiliares.xlsx") + FIGURAS))
 # atributos de desenho do SVG (coordenadas): entram na busca de número longo e de nome, não na busca "com pontuação no meio"
 _GEOMETRIA = {"d", "points", "transform", "viewBox"}
 MIN_DIGITOS = 8
@@ -129,7 +131,8 @@ def _unidades(destino: Path) -> tuple[list[tuple[str, str]], list[tuple[str, int
     return textos, inteiros, ilegiveis, geometria
 
 
-def conferir(destino: Path, codigos: set[str], nomes: set[str], arquivos_de_entrada: set[str], nomes_permitidos: set[str] = frozenset()) -> list[str]:
+def conferir(destino: Path, codigos: set[str], nomes: set[str], arquivos_de_entrada: set[str], nomes_permitidos: set[str] = frozenset(),
+             unidades: set[str] = frozenset()) -> list[str]:
     """Lista de problemas (tipo e contagem); vazia quando as saídas podem ficar."""
     problemas = []
     alheios = sorted(p.name for p in destino.iterdir() if p.name not in PREVISTOS)
@@ -171,6 +174,17 @@ def conferir(destino: Path, codigos: set[str], nomes: set[str], arquivos_de_entr
     n_nome = sum(1 for n in nomes if n not in nomes_permitidos and all(p in palavras for p in n.split()) and f" {n} " in como_nome)
     if n_nome:
         problemas.append(f"nome de paciente lido nesta rodada: {n_nome}")
+
+    # (d) código de unidade sentinela lido nesta rodada: a unidade só pode sair pelo município e pela letra
+    if unidades:
+        soltos = set()
+        for _, t in textos:
+            for nome in entradas:
+                t = t.replace(nome, " ")
+            soltos.update(re.findall(r"\d+", t))
+        n_uni = sum(1 for u in unidades if u in soltos)
+        if n_uni:
+            problemas.append(f"código de unidade sentinela lido nesta rodada: {n_uni}")
     return problemas
 
 

@@ -1,0 +1,38 @@
+sistema = "sivep_sg"
+descricao = "SIVEP-Gripe, síndrome gripal em unidade sentinela"
+formatos_data = ["%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%Y%m%d", "%d%m%Y"]
+manter = [
+  "DT_PREENC", "COD_UF", "COD_MUNIC", "COD_UNID", "DT_DIGITA",
+  "TEM_CPF", "ESTRANG", "SEXO", "IDADE", "TP_IDADE", "GESTANTE", "RACA", "POV_CT", "ESCOLARID", "PAC_COCBO",
+  "COD_UFRES", "COD_MUNRES", "ZONA", "COD_PAIS",
+  "PAC_AVESU", "DT_PRISINT", "SE_PRISINT", "FEBRE", "TOSSE", "DOR_GARGAN", "OUT_SINT",
+  "PUERPERA", "SIND_DOWN", "DIABETES", "IMUNODEPRE", "CARDIOVASC", "HEPATICA", "NEUROLOGIC", "RENAL", "HEMATOLOGI",
+  "ASMA", "PNEUMOPAT", "OBESIDADE", "IMC", "TABAG", "OUT_FRISC",
+  "VACINA_COV", "DOSE_1_COV", "DOSE_2_COV", "DOSE_REF", "DOSE_2REF", "DOSE_ADIC", "DOS_RE_BI", "FAB_COV_1", "FAB_COV_2",
+  "FAB_COVRF", "FAB_COVRF2", "FAB_ADIC", "FAB_RE_BI", "FNT_IN_COV", "VACINA", "DOSE_VACIN", "DT_VACINA",
+  "ANTIVIRAL", "DT_ANTIVIR", "TRAT_COV", "TIPO_TRAT", "DT_TRT_COV",
+  "DT_COLETA", "SE_COLETA", "TP_AMOSTRA", "IFI", "IFI_DATA", "IFI_RESUL", "LAB_IFI", "POSIFI_FLU", "IFI_FLU",
+  "POSIFI_OUT", "IFI_VRS", "IFI_PARA1", "IFI_PARA2", "IFI_PARA3", "IFI_PARA4", "IFI_ADENO", "IFI_SARS2", "IFI_OUTRO",
+  "PCR_RESUL", "PCR_DATA", "POS_PCRFLU", "PCR_FLU", "FLUA_SUBT", "PCR_FLUBLI", "POS_PCROUT", "PCR_SARS2", "PCR_VRS",
+  "PCR_PARA1", "PCR_PARA2", "PCR_PARA3", "PCR_PARA4", "PCR_ADENO", "PCR_METAP", "PCR_BOCA", "PCR_RINO", "PCR_OUTRO",
+  "LAB_PCR",
+  "CLASSI_FIN", "FIN_FLU", "FIN_SUBT", "SURTO_SG", "CO_DETEC", "DT_ENCERRA",
+  "VG_OMS", "VG_LIN", "VG_MET", "VG_CODLAB", "VG_DTRES", "VG_ENC", "VG_REINF", "VG_CODEST",
+]
+[identificacao]
+cpf = ["NU_CPF"]
+cns = ["NU_CNS"]
+nome = ["NOME_PAC", "NOME", "NM_PACIENT", "NM_PAC", "NO_PACIENT"]   # NOME_PAC conferido nos inventários de 2026-10-13
+data_nascimento = ["DT_NASC"]
+sexo = ["SEXO"]
+data_referencia_idade = ["DT_PRISINT", "DT_PREENC"]
+registro = [["NUM_REGIST"], ["COD_MUNIC"]]
+validar_digito_cns = true
+[sexo_mapa]
+M = ["M", "1", "MASCULINO"]
+F = ["F", "2", "FEMININO"]
+[pseudonimos_extra.gal_req_id]
+colunas = ["REQUI_GAL"]       # número da requisição do GAL -> liga ao GAL
+[categorias_liberadas]
+arquivo = "../liberados/sivep_sg_outro_agente.csv"
+colunas = ["DS_IFIOUT", "FLUA_OUT", "FLUBLI_OUT", "DS_PCROUT", "OUT_AGENT"]

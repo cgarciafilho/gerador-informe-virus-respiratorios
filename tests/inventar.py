@@ -111,7 +111,80 @@ def srag(pasta: Path, semente: int = 7, sem_coluna: str | None = None) -> tuple[
         p = pasta / f"SRAGHOSPITALIZADO_INVENTADO_{ano}.dbf"
         escrever_dbf(p, cab, linhas[ano])
         arquivos.append(p)
+    esp["_cabecalho"], esp["_ficha_de_2026"] = cab, linhas[2026][0]
     return arquivos, esp
+
+
+def srag_anterior(pasta: Path, cab: list[str], repetida: list, semente: int = 17, ano: int = 2024, prefixo: str = "4") -> tuple[Path, dict]:
+    """Exportação de um ano anterior (2024, se nada for dito). Esperado na tabela de casos por ano: só as fichas de residentes com sintomas em 2024; a ficha de
+    2025 que veio neste arquivo e a ficha que também está na exportação nova não entram por aqui."""
+    r = random.Random(semente)
+    f = lambda d: d.strftime("%d/%m/%Y")
+    linhas, esp = [], {str(ano): 0}
+    for i in range(120):
+        sin = D(ano, 2, 4) + dt.timedelta(days=r.randint(0, 300)) if i < 119 else D(2025, 3, 10)
+        ce = i % 10 != 0
+        row = {c: r.choice(["1", "2", "9", None]) for c in cab}
+        row.update(pessoa(r, 5000 + i))
+        row.update({"NU_NOTIFIC": f"{prefixo}{i:09d}", "NU_DO": None, "REQUI_GAL": None, "DT_NASC": f(row["DT_NASC"]), "DT_SIN_PRI": f(sin),
+                    "DT_NOTIFIC": f(sin + dt.timedelta(days=2)), "DT_DIGITA": f(sin + dt.timedelta(days=3)), "DT_EVOLUCA": None, "SEM_PRI": None,
+                    "SEM_NOT": None, "SG_UF": "CE" if ce else "PE", "CO_MUN_RES": r.choice(MUNICIPIOS) if ce else "261160", "CO_MUN_NOT": "230440",
+                    "NU_IDADE_N": None, "TP_IDADE": None, "CLASSI_FIN": "4"})
+        linhas.append([row.get(c) for c in cab])
+        esp[str(ano)] += ce and sin.year == ano
+    linhas.append(list(repetida))
+    p = pasta / f"SRAGHOSPITALIZADO_INVENTADO_{ano}.dbf"
+    escrever_dbf(p, cab, linhas)
+    return p, esp
+
+
+UNIDADES = {"1111111": "230440", "2222222": "230440", "3333333": "231290", "0999999": "231290", "2563746": "230440"}   # a última não é sentinela
+
+
+def sentinela(pasta: Path, semente: int = 13, codigo_ruim: bool = False) -> tuple[Path, dict]:
+    """Fichas de síndrome gripal inventadas: duas unidades em Fortaleza, uma em Sobral com fichas em 2026, outra em Sobral só
+    com fichas de 2025 (código menor: fica com a letra A), e uma unidade que não é sentinela. Esperado: contagens de 2026."""
+    r = random.Random(semente)
+    manter = tomllib.loads((SPEC / "sivep_sg.toml").read_text(encoding="utf-8"))["manter"]
+    cab = list(dict.fromkeys(["NUM_REGIST", "NU_CPF", "NU_CNS", "NOME_PAC", "DT_NASC", "REQUI_GAL"] + manter))
+    f = lambda d: d.strftime("%d/%m/%Y")
+    linhas = []
+    esp = {"fichas": 0, "analisadas": 0, "positivas": 0, "flu_a": 0, "por_unidade": {}, "fora_nao_sentinela": 0, "digitadas_depois": 0}
+
+    def ficha(i: int, unid: str, sin: dt.date, dig: dt.date | None = None) -> None:
+        p = pessoa(r, 7000 + i)
+        res = r.choice(["1", "1", "2", "2", "5", None])
+        flu = r.choice(["1", "2", None]) if res == "1" else None
+        row = {c: None for c in cab}
+        row.update({"NUM_REGIST": f"9{i:08d}", "NU_CPF": p["NU_CPF"], "NU_CNS": p["NU_CNS"], "NOME_PAC": p["NM_PACIENT"], "DT_NASC": f(p["DT_NASC"]),
+                    "SEXO": p["CS_SEXO"], "COD_UF": "23", "COD_MUNIC": UNIDADES[unid], "COD_UNID": unid, "DT_PREENC": f(sin), "DT_PRISINT": f(sin),
+                    "DT_DIGITA": f(dig or sin + dt.timedelta(days=2)), "IDADE": str(r.randint(1, 80)), "TP_IDADE": "3", "PCR_RESUL": res, "PCR_FLU": flu,
+                    "PCR_SARS2": r.choice(["0", "1"]) if res == "1" and not flu else None, "PCR_RINO": "0" if res else None,
+                    "CLASSI_FIN": r.choice(["1", "2", "4", None])})
+        linhas.append([row.get(c) for c in cab])
+        conta = sin.year == 2026 and sin >= D(2026, 1, 4) and unid != "2563746" and (dig or sin) <= D(2026, 12, 16)
+        if conta:
+            esp["fichas"] += 1
+            esp["analisadas"] += res in ("1", "2")
+            esp["positivas"] += res == "1"
+            esp["flu_a"] += res == "1" and flu == "1"
+            esp["por_unidade"][unid] = esp["por_unidade"].get(unid, 0) + 1
+
+    for i in range(300):                                    # fichas de 2026 nas três unidades com movimento
+        ficha(i, r.choice(["1111111", "1111111", "2222222", "3333333"]), D(2026, 1, 4) + dt.timedelta(days=r.randint(0, 330)))
+    for i in range(300, 320):                               # unidade só com fichas de 2025
+        ficha(i, "0999999", D(2025, 6, 1) + dt.timedelta(days=i - 300))
+    for i in range(320, 330):                               # unidade que não é sentinela
+        ficha(i, "2563746", D(2026, 5, 3) + dt.timedelta(days=i - 320))
+        esp["fora_nao_sentinela"] += 1
+    for i in range(330, 335):                               # digitada depois do corte
+        ficha(i, "1111111", D(2026, 12, 8), dig=D(2026, 12, 17))
+        esp["digitadas_depois"] += 1
+    if codigo_ruim:
+        linhas[0][cab.index("PCR_RESUL")] = "7"
+    p = pasta / ("SG_INVENTADO_2026.dbf" if not codigo_ruim else "SG_INVENTADO_RUIM.dbf")
+    escrever_dbf(p, cab, linhas)
+    return p, esp
 
 
 def gal(pasta: Path, semente: int = 11, lotes=((D(2025, 11, 1), D(2026, 4, 30)), (D(2026, 4, 25), D(2026, 9, 30)), (D(2026, 9, 25), D(2026, 12, 14)))) -> tuple[list[Path], dict]:

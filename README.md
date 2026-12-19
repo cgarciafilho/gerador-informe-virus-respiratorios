@@ -1,7 +1,7 @@
 # Gerador do informe de vírus respiratórios (SIVEP-Gripe + GAL)
 
-**Em construção.** Já roda a parte que lê as exportações e grava os números, as séries e as seis figuras; as tabelas
-auxiliares e o pacote para Windows ainda não existem. Este repositório vai guardar o programa que gera, a cada edição, as
+**Em construção.** Já roda a parte que lê as exportações e grava os números, as séries e as seis figuras e as tabelas
+auxiliares; o pacote para Windows ainda não existe. Este repositório vai guardar o programa que gera, a cada edição, as
 figuras e as tabelas auxiliares do informe de vírus respiratórios da vigilância epidemiológica da Secretaria da Saúde do
 Ceará (SESA-CE). A montagem do documento e a redação do texto continuam com a equipe.
 
@@ -24,7 +24,7 @@ O programa guarda, na própria pasta, o acumulado do GAL das edições anteriore
 
 - as seis figuras do informe, em PNG e SVG (já saem);
 - uma planilha com os números que o texto costuma citar e com a série de cada figura;
-- as tabelas auxiliares (regiões de saúde, áreas descentralizadas, municípios);
+- as tabelas auxiliares (regiões de saúde, áreas descentralizadas, municípios, idade, gravidade, óbitos, sentinela; já saem);
 - um registro da rodada, só com contagens, e a lista do que conferir.
 
 O programa não gera o documento do informe (`.pptx`): entrega as imagens e os números, e a equipe monta e redige no
@@ -45,7 +45,10 @@ arquivo dela. Trocar figuras por cima do documento de uma edição anterior deix
 Precisa de Python 3.11 ou mais novo e dos pacotes de `requirements.txt`.
 
     python app/rodar_informe.py --numero 30 --ano 2026 --se 49 --ate 2026-12-16 --ate-gal 2026-12-15 \
-        --srag SRAG_2025.dbf SRAG_2026.dbf --gal lote_novo_1.csv lote_novo_2.csv
+        --srag SRAG_2025.dbf SRAG_2026.dbf --gal lote_novo_1.csv lote_novo_2.csv \
+        --srag-anteriores SRAG_2023.dbf SRAG_2024.dbf --sentinela SG_2026.dbf
+
+As duas últimas opções são para as tabelas auxiliares e podem faltar (o registro da rodada diz o que não saiu por isso).
 
 `--ate` é a última data de digitação aceita no SIVEP-Gripe e `--ate-gal` a última data de liberação aceita no GAL. Saem,
 em `trabalho/saida/informe_<número>_<data>/`:
@@ -54,6 +57,7 @@ em `trabalho/saida/informe_<número>_<data>/`:
   um, e uma aba por série);
 - `figura_1` a `figura_6`, cada uma em `.png` (para colar no documento) e em `.svg` (o desenho, que amplia sem perder
   qualidade);
+- `tabelas_auxiliares.xlsx` (uma aba por tabela) e `tabelas_auxiliares.json` (as mesmas tabelas, para programa ler);
 - `registro.txt`, com o que foi lido e o que foi conferido.
 
 Só contagens.
@@ -70,6 +74,30 @@ Só contagens.
 Todo eixo de valor começa no zero. A faixa sombreada no fim das figuras por semana marca as quatro últimas semanas, ainda
 sujeitas a atraso de digitação e de liberação. As imagens são desenhadas pelo próprio programa, com a fonte que vem na
 pasta `app/fontes/`, e saem iguais em qualquer computador.
+
+Tabelas auxiliares (abas da planilha):
+
+| Aba | O que tem |
+|---|---|
+| `numeros` | números que o texto costuma citar, com numerador, denominador e regra |
+| `casos_por_ano` | casos de SRAG por semana, um ano por coluna |
+| `janelas` | casos das quatro últimas semanas, das quatro anteriores e das mesmas semanas do ano anterior, por região de saúde e área descentralizada, com a população |
+| `atraso` | quanto a contagem de quatro semanas cresceu depois do prazo, em 13 janelas antigas |
+| `gal_idade`, `gal_regiao`, `gal_janelas` | GAL, quatro últimas semanas: amostras, positivas e cada vírus, por idade e por região; e os mesmos vírus nas três janelas |
+| `virus_idade` | SRAG das quatro últimas semanas: casos, com algum vírus e cada vírus por RT-PCR, por idade |
+| `gravidade_classificacao`, `gravidade_idade` | SRAG do período: UTI, ventilação e óbito |
+| `obitos_semana`, `obitos_idade` | óbitos por SRAG pela semana do óbito |
+| `sentinela_semana`, `sentinela_unidade` | fichas de síndrome gripal das unidades sentinela no ano: total, analisadas, positivas e cada vírus |
+| `municipios` | os 184 municípios: casos do período e das quatro semanas, com a população |
+
+As três janelas de quatro semanas são contadas com o mesmo atraso de digitação (o do próprio informe): a contagem de hoje
+de uma janela antiga já recebeu fichas atrasadas e não se compara com a de uma janela recente. Internação em UTI,
+ventilação e óbito são calculados sobre todos os casos, com e sem o campo preenchido: são um piso.
+
+A unidade sentinela aparece pelo nome do município e, quando o município tem mais de uma unidade no arquivo, com letra
+(A, B, C) na ordem crescente do código da unidade. Nenhum código nem nome de unidade vai para as saídas, e a conferência
+das saídas procura esses códigos. A letra de uma unidade muda se outra unidade do mesmo município, de código menor, passar
+a aparecer no arquivo.
 
 A pasta `trabalho/acumulado/` guarda cópias das exportações do GAL como vieram, com dados de pacientes, para juntar aos
 lotes das edições seguintes. Ela fica no computador de quem roda e não se compartilha; o `.gitignore` a deixa fora.
@@ -93,7 +121,9 @@ de 30 dias, residente de outro estado, ficha digitada depois do corte, requisiç
 lotes, exames da semana 53, lote repetido, lote faltando e coluna faltando. Testam também a conferência das saídas: um número
 longo, um CPF, uma requisição e um nome dos arquivos inventados são postos de propósito numa cópia das saídas e têm de
 ser achados, e uma rodada em que a planilha recebe um CPF tem de parar sem deixar saída. Nas figuras, conferem que cada barra começa
-no zero, que os valores desenhados somam os totais da tabela e que duas rodadas iguais dão a mesma imagem.
+no zero, que os valores desenhados somam os totais da tabela e que duas rodadas iguais dão a mesma imagem. Nas tabelas
+auxiliares, conferem que elas fecham com os números do informe, que a ficha repetida entre arquivos não conta duas vezes,
+que a unidade que não é sentinela fica fora e que um código de unidade posto numa saída é achado.
 
 ## Fontes e referências
 
@@ -128,6 +158,8 @@ filtro), os gráficos, as séries históricas e os limiares.
 | Informes semanais de vírus respiratórios da SESA-CE, 2024 a 2026 | Modelo das seis figuras | Até o nº 30/2026 |
 | Lista de Superintendências Regionais e Áreas Descentralizadas de Saúde da SESA-CE (184 municípios, 22 ADS, 5 SR) | `app/tabelas/regioes_saude_ce.csv` | Documento de 2022 |
 | Malha municipal do IBGE, API de malhas v3 (https://servicodados.ibge.gov.br/api/v3/malhas/estados/23?formato=application/json&qualidade=intermediaria&intrarregiao=municipio) | Contornos do mapa da Figura 6 (`app/tabelas/malha_ce_municipios_topo.json`), lidos sem biblioteca externa | Baixada em 01/10/2026; a API não informa o ano de referência |
+| Dicionário de dados da ficha de síndrome gripal do SIVEP-Gripe (Ministério da Saúde, área de documentação do sistema) | Nomes e códigos dos campos da sentinela (`PCR_RESUL`, `PCR_FLU`, `PCR_VRS`, `COD_UNID`, `COD_MUNIC`, `DT_PRISINT`) | Documento de 25/05/2023; acesso em 02/10/2026 |
+| População residente por município: IBGE/DATASUS, série POPSVS (ftp://ftp.datasus.gov.br/dissemin/publicos/IBGE/POPSVS/), 2008 a 2025; IBGE, estimativas da população, SIDRA tabela 6579, 2026 | `app/tabelas/populacao_ce_municipio_ano.csv`, somada por município | Arquivos de 07/01/2025 e 29/10/2025; SIDRA consultado em 2026 |
 | Guia de vigilância integrada da covid-19, influenza e outros vírus respiratórios de importância em saúde pública (Ministério da Saúde, 1ª ed., 2024) | Consultado para as definições de SRAG e de duplicidade; nenhuma regra do programa é copiada dele | Acesso em 29/09/2026 |
 
 A semana epidemiológica vai de domingo a sábado e pertence ao ano em que cai a sua quarta-feira. O cálculo foi conferido,

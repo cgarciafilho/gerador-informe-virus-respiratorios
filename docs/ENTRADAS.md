@@ -35,12 +35,29 @@ liberada antes da primeira liberação da rodada nova.
 
 Valores de resultado contados: `Detectável` e `Não Detectável`.
 
-## 3. Só para as tabelas auxiliares
+## 3. Só para as tabelas auxiliares (opcionais)
 
-- SRAG hospitalizado de 2023 e de 2024 (`.dbf`), exportados uma vez e guardados na pasta do programa.
-- Síndrome gripal das unidades sentinela (`.dbf`).
+**SRAG hospitalizado de anos anteriores** (`--srag-anteriores`, `.dbf`, mesmas colunas do item 1): alimentam só a tabela de
+casos por semana de cada ano. Entram as fichas de ano epidemiológico anterior ao do arquivo mais antigo de `--srag` e que não
+estejam nos arquivos de `--srag`. Sem eles, essa tabela só tem os anos dos arquivos do período.
+
+**Síndrome gripal das unidades sentinela** (`--sentinela`, `.dbf`). Sem ele, as tabelas da sentinela não saem.
+
+| Uso | Colunas |
+|---|---|
+| Semana e corte | `DT_PRISINT`, `DT_DIGITA` |
+| Unidade e município da unidade (o código da unidade só em memória) | `COD_UNID`, `COD_MUNIC` |
+| Resultado | `PCR_RESUL`, `PCR_FLU`, `PCR_SARS2`, `PCR_VRS`, `PCR_RINO`, `PCR_ADENO`, `PCR_METAP` |
+| Conferência de códigos | `CLASSI_FIN`, `TP_IDADE` |
+| Identificação da ficha (só em memória) | `NUM_REGIST`, `COD_MUNIC` |
+
+Conta a ficha, sem tirar duplicadas. Analisada: `PCR_RESUL` 1 ou 2; positiva: `PCR_RESUL` 1. Um código fora do dicionário
+da ficha faz o programa parar e dizer a coluna.
+
+As tabelas auxiliares usam também, do item 1: `UTI`, `SUPORT_VEN`, `EVOLUCAO`, `DT_EVOLUCA`.
 
 ## 4. Tabelas que vêm com o programa
 
-Municípios do Ceará com região de saúde e área descentralizada; malha municipal do IBGE; população por município e ano
-(estimativas oficiais; o ano corrente, quando ainda não publicado, é estimado e a tabela diz isso).
+Municípios do Ceará com região de saúde e área descentralizada; malha municipal do IBGE; população por município e ano,
+de 2008 a 2026 (se o ano do informe não estiver na tabela, o programa para e pede a versão nova); e a lista das unidades que
+aparecem na ficha de síndrome gripal por erro de cadastro e não são sentinela.
