@@ -1,7 +1,7 @@
 # Gerador do informe de vírus respiratórios (SIVEP-Gripe + GAL)
 
-**Em construção.** Já roda a parte que lê as exportações e grava os números e as séries; figuras, tabelas auxiliares,
-`.pptx` e o pacote para Windows ainda não existem. Este repositório vai guardar o programa que gera, a cada edição, as
+**Em construção.** Já roda a parte que lê as exportações e grava os números, as séries e as seis figuras; as tabelas
+auxiliares, o `.pptx` e o pacote para Windows ainda não existem. Este repositório vai guardar o programa que gera, a cada edição, as
 figuras e as tabelas auxiliares do informe de vírus respiratórios da vigilância epidemiológica da Secretaria da Saúde do
 Ceará (SESA-CE). A montagem do documento e a redação do texto continuam com a equipe.
 
@@ -22,7 +22,7 @@ O programa guarda, na própria pasta, o acumulado do GAL das edições anteriore
 
 ## O que sai (previsto para a primeira versão)
 
-- as seis figuras do informe, em PNG;
+- as seis figuras do informe, em PNG (já saem);
 - uma planilha com os números que o texto costuma citar e com a série de cada figura;
 - as tabelas auxiliares (regiões de saúde, áreas descentralizadas, municípios);
 - um `.pptx` com as figuras no lugar e as caixas de texto vazias;
@@ -46,20 +46,41 @@ Precisa de Python 3.11 ou mais novo e dos pacotes de `requirements.txt`.
         --srag SRAG_2025.dbf SRAG_2026.dbf --gal lote_novo_1.csv lote_novo_2.csv
 
 `--ate` é a última data de digitação aceita no SIVEP-Gripe e `--ate-gal` a última data de liberação aceita no GAL. Saem,
-em `trabalho/saida/informe_<número>_<data>/`: `numeros.json`, `series.json`, `numeros_e_series.xlsx` (uma aba de números,
-com numerador, denominador e a regra de cada um, e uma aba por série) e `registro.txt`. Só contagens.
+em `trabalho/saida/informe_<número>_<data>/`:
+
+- `numeros.json`, `series.json` e `numeros_e_series.xlsx` (uma aba de números, com numerador, denominador e a regra de cada
+  um, e uma aba por série);
+- `figura_1` a `figura_6`, cada uma em `.png` (para colar no documento) e em `.svg` (o desenho, que amplia sem perder
+  qualidade);
+- `registro.txt`, com o que foi lido e o que foi conferido.
+
+Só contagens.
+
+| Figura | O que mostra |
+|---|---|
+| 1 | amostras analisadas por semana e positividade de cada vírus (% das amostras analisadas) |
+| 2 | amostras positivas por semana e participação de cada vírus (% das positivas) |
+| 3 | casos de SRAG por semana, por classificação final |
+| 4 | vírus identificados por RT-PCR nos casos de SRAG, por semana |
+| 5 | casos de SRAG das últimas quatro semanas por faixa de idade e sexo |
+| 6 | casos de SRAG das últimas quatro semanas por município de residência, com os dez municípios com mais casos |
+
+Todo eixo de valor começa no zero. A faixa sombreada no fim das figuras por semana marca as quatro últimas semanas, ainda
+sujeitas a atraso de digitação e de liberação. As imagens são desenhadas pelo próprio programa, com a fonte que vem na
+pasta `app/fontes/`, e saem iguais em qualquer computador.
 
 A pasta `trabalho/acumulado/` guarda cópias das exportações do GAL como vieram, com dados de pacientes, para juntar aos
 lotes das edições seguintes. Ela fica no computador de quem roda e não se compartilha; o `.gitignore` a deixa fora.
 
 Depois de gravar, o programa abre as próprias saídas e procura qualquer sequência de 8 ou mais dígitos e qualquer CPF,
 CNS, número de ficha, número de requisição ou nome de paciente (com três palavras ou mais) que ele tenha lido naquela
-rodada. Se achar, apaga as saídas, para e diz o tipo e a quantidade, nunca o valor. O `registro.txt` diz quantos códigos
+rodada. Se achar, apaga as saídas, para e diz o tipo e a quantidade, nunca o valor. Das figuras, o `.svg` é lido por inteiro; o
+`.png` é a imagem desse mesmo desenho. O `registro.txt` diz quantos códigos
 e nomes foram procurados. Nome de uma ou duas palavras, nome da mãe e endereço não são comparados.
 
 O programa para, sem gravar saída, quando falta uma coluna que ele usa (e diz qual), quando há três dias seguidos ou mais
 sem coleta no período dos lotes (lote faltando), quando uma exportação nova apagaria resultado de vírus já guardado e
-quando a data de corte é anterior ao fim da semana do informe.
+quando a data de corte é anterior ao fim da semana do informe. Se parar depois de começar a gravar, apaga o que gravou.
 
 ## Testes
 
@@ -69,8 +90,10 @@ Os testes criam exportações inventadas (nenhuma pessoa real) com casos plantad
 de 30 dias, residente de outro estado, ficha digitada depois do corte, requisição com duas linhas, a mesma linha em dois
 lotes, exames da semana 53, lote repetido, lote faltando e coluna faltando. Testam também a conferência das saídas: um número
 longo, um CPF, uma requisição e um nome dos arquivos inventados são postos de propósito numa cópia das saídas e têm de
-ser achados, e uma rodada em que a planilha recebe um CPF tem de parar sem deixar saída.
+ser achados, e uma rodada em que a planilha recebe um CPF tem de parar sem deixar saída. Nas figuras, conferem que cada barra começa
+no zero, que os valores desenhados somam os totais da tabela e que duas rodadas iguais dão a mesma imagem.
 
 ## Licença
 
-MIT (arquivo `LICENSE`).
+MIT (arquivo `LICENSE`). A fonte Liberation Sans, em `app/fontes/`, tem licença própria (SIL Open Font License 1.1,
+`app/fontes/LICENCA-Liberation.txt`). A malha municipal em `app/tabelas/` é do IBGE (API de malhas).
