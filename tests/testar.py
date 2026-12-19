@@ -96,7 +96,8 @@ def main() -> int:
         confere(not achados, f"T17 saídas sem nome, CPF, CNS ou número de requisição (padrões achados: {len(achados)})")
         confere(bool(re.search(r"(?<![\d.,])\d{11}(?![\d.,])", "cpf 12345678901 x")) and not re.search(r"(?<![\d.,])\d{11}(?![\d.,])", "49.55653343669"),
                 "T17b o padrão de CPF pega um número de 11 dígitos e não pega casas decimais")
-        confere(sorted(p.name for p in saida.iterdir()) == ["numeros.json", "numeros_e_series.xlsx", "registro.txt", "series.json"], "T18 só os quatro arquivos previstos na saída")
+        confere(sorted(p.name for p in saida.iterdir()) == sorted(rodar_informe.saidas.PREVISTOS) and len(rodar_informe.saidas.PREVISTOS) == 16,
+                "T18 só os arquivos previstos na saída: números, séries, planilha, registro e seis figuras em SVG e PNG")
         rc8, _ = rodar(tmp / "f", srag, gal, "--saida", str(tmp / "fora"))
         confere(rc8 == 0 and (tmp / "fora" / "informe_30_2026-12-16" / "numeros.json").is_file() and not (tmp / "f" / "saida").exists(),
                 "T19 --saida leva as saídas para outra pasta")
@@ -176,6 +177,63 @@ def main() -> int:
         sobrou = [q.name for q in (tmp / "g" / "saida").rglob("*") if q.is_file()]
         confere(rc9 == 1 and "PAROU" in txt9 and "apagadas" in txt9 and cpf not in txt9 and not sobrou,
                 f"T30 vazamento forçado numa rodada inteira (CPF na planilha): para, não mostra o valor e não sobra saída (arquivos: {len(sobrou)})")
+
+        # --- figuras: saem, começam no zero, somam o que a tabela diz, e entram na conferência das saídas
+        import struct
+        import xml.etree.ElementTree as ET
+        from nucleo import malha
+        NS = "{http://www.w3.org/2000/svg}"
+        raiz = {k: ET.fromstring((saida / f"figura_{k}.svg").read_text(encoding="utf-8")) for k in range(1, 7)}
+        marcas = {k: [e for e in r.iter() if e.get("class") == "m"] for k, r in raiz.items()}
+        dims_ok = True
+        for k, r in raiz.items():
+            cab = (saida / f"figura_{k}.png").read_bytes()[:24]
+            w_png, h_png = struct.unpack(">II", cab[16:24])
+            dims_ok &= cab[:8] == b"\x89PNG\r\n\x1a\n" and (w_png, h_png) == (round(int(r.get("width")) * 2.5), round(int(r.get("height")) * 2.5))
+        confere(dims_ok and all(marcas.values()), "T31 as seis figuras saem em SVG e em PNG, e o PNG tem 2,5 vezes a largura e a altura do SVG")
+        zero_ok = True
+        for k in (1, 2, 3, 4):                                 # barras por semana: a base da pilha de cada semana é o pixel do zero
+            y0 = float(raiz[k].get("data-y0"))
+            base = {}
+            for e in marcas[k]:
+                base[e.get("data-w")] = max(base.get(e.get("data-w"), 0), float(e.get("y")) + float(e.get("height")))
+            zero_ok &= bool(base) and all(abs(b - y0) < 0.01 for b in base.values())
+            zero_ok &= any(e.get("data-tick") == "0" and abs(float(e.get("y")) - 4 - y0) < 0.11 for e in raiz[k].iter(NS + "text"))
+        x0 = float(raiz[5].get("data-x0"))                     # idade e sexo: as duas barras partem da linha do zero
+        for e in marcas[5]:
+            borda = float(e.get("x")) + float(e.get("width")) if e.get("data-k") == "F" else float(e.get("x"))
+            zero_ok &= abs(borda - x0) < 0.01
+        confere(zero_ok, "T32 em toda figura de barras, cada barra começa no zero do eixo, e o eixo tem o rótulo 0")
+        soma = lambda k, serie=None: sum(int(e.get("data-v")) for e in marcas[k] if serie is None or e.get("data-k") == serie)
+        confere(soma(1, "amostras") == n["gal.amostras"]["valor"] and soma(2, "positivas") == n["gal.positivas"]["valor"]
+                and soma(3) == n["srag.casos"]["valor"] and soma(5) + s["idade_fora"] == n["srag4.casos"]["valor"] and soma(6) == n["srag4.casos"]["valor"],
+                "T33 os valores desenhados somam os totais da tabela (Figuras 1, 2, 3, 5 e 6)")
+        confere(soma(4) == sum(sum(v.values()) for v in s["virus"].values()), "T34 a Figura 4 desenha todos os vírus identificados da série")
+        confere(all((saida / f).read_bytes() == (tmp / "b" / "saida" / "informe_30_2026-12-16" / f).read_bytes() for f in rodar_informe.saidas.FIGURAS),
+                "T35 duas rodadas com os mesmos arquivos (em outra ordem) dão figuras idênticas byte a byte, SVG e PNG")
+
+        def no_svg(d: Path, texto: str) -> None:
+            q = d / "figura_3.svg"
+            q.write_text(q.read_text(encoding="utf-8").replace("</svg>", f"<text x=\"5\" y=\"5\">{texto}</text></svg>"), encoding="utf-8")
+
+        pr = plantar("svg_cpf", lambda d: no_svg(d, fmt))
+        pr2 = plantar("svg_nome", lambda d: no_svg(d, nome.title()))
+        pr3 = plantar("svg_longo", lambda d: no_svg(d, "12345678"))
+        confere(len(pr) == 1 and "código de identificação" in pr[0] and len(pr2) == 1 and "nome de paciente" in pr2[0] and len(pr3) == 1 and "figura_3.svg" in pr3[0],
+                "T36 CPF, nome e número longo plantados num SVG: pegos")
+        pr = plantar("png", lambda d: (d / "figura_1.png").write_text("isto não é uma imagem", encoding="utf-8"))
+        confere(len(pr) == 1 and "não abre" in pr[0], "T37 arquivo .png que não é imagem: pego")
+
+        original_topo = malha.TOPO
+        mexida = tmp / "malha_mexida.json"
+        mexida.write_bytes(original_topo.read_bytes() + b" ")
+        malha.TOPO = mexida
+        try:
+            rc10, txt10 = rodar(tmp / "h", srag, gal)
+        finally:
+            malha.TOPO = original_topo
+        confere(rc10 == 1 and "PAROU" in txt10 and "malha" in txt10 and not [q for q in (tmp / "h" / "saida").rglob("*") if q.is_file()],
+                "T38 arquivo da malha alterado: para e não deixa saída")
     print(f"\n{len(FALHAS)} falha(s)")
     return 1 if FALHAS else 0
 

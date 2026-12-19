@@ -7,7 +7,8 @@ Uso:
 --ate é a última data de digitação aceita no SIVEP-Gripe; --ate-gal, a última data de liberação aceita no GAL (sem ela,
 vale --ate). Os lotes do GAL dados em --gal são guardados em PASTA/acumulado/gal/<rodada>/ e juntados aos das rodadas
 anteriores; sem --gal, vale só o que já está guardado. As saídas vão para PASTA/saida/informe_<numero>_<rodada>/ (ou para a
-pasta dada em --saida) e só têm contagens: nenhuma linha de paciente é gravada. Depois de gravar, o programa confere as
+pasta dada em --saida): números, séries, planilha, registro e as seis figuras (SVG e PNG). Só têm contagens: nenhuma linha de
+paciente é gravada. Depois de gravar, o programa confere as
 próprias saídas (nucleo/saidas.py): se achar número longo ou qualquer CPF, CNS, número de ficha, requisição ou nome lido
 nesta rodada, apaga as saídas e para. A pasta acumulado/ guarda cópias das exportações do GAL como vieram, com dados de
 pacientes: ela fica na máquina da equipe e não se compartilha.
@@ -24,11 +25,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from nucleo import calculo, juncao, preparo, saidas
+from nucleo import calculo, figuras, imagem, juncao, preparo, saidas
 from nucleo.calculo import Parou
 
 warnings.simplefilter("ignore", pd.errors.PerformanceWarning)
-VERSAO = "0.0.2"
+VERSAO = "0.1.0"
+ALTURAS = {1: 403, 2: 403, 3: 299, 4: 299, 5: 427, 6: 495}     # altura de cada figura em px (largura 1000; Figura 5, 690)
 SRAG_COLUNAS = {"DT_SIN_PRI", "DT_NOTIFIC", "DT_DIGITA", "SG_UF", "CO_MUN_RES", "CLASSI_FIN", "CS_SEXO", "NU_IDADE_N", "TP_IDADE",
                 "PCR_SARS2", "AN_SARS2", "PCR_FLUASU", "TP_FLU_PCR", "TP_FLU_AN", "PCR_FLUBLI", "PCR_VSR", "AN_VSR", "PCR_RINO",
                 "PCR_ADENO", "AN_ADENO", "PCR_METAP", "PCR_PARA1", "PCR_PARA2", "PCR_PARA3", "PCR_PARA4", "AN_PARA1", "AN_PARA2",
@@ -129,12 +131,11 @@ def rodar(a) -> Path:
     if min(pd.Timestamp(a.ate), pd.Timestamp(a.ate_gal)) < calculo.week_start(a.ano, a.se) + pd.Timedelta(days=6):
         raise Parou(f"a data de corte ({a.ate}; GAL {a.ate_gal}) é anterior ao fim da SE {a.se} de {a.ano}")
     numeros, series = calculo.compute(srag, gal, a)
+    series = json.loads(json.dumps(series))
+    desenhos = figuras.desenhar(series, ALTURAS)                  # tudo em memória antes de gravar qualquer saída
+    imagens = {n: imagem.png(svg) for n, svg in desenhos.items()}
     destino = (Path(a.saida) if a.saida else base / "saida") / f"informe_{a.numero}_{a.rodada}"
     destino.mkdir(parents=True, exist_ok=True)
-    series = json.loads(json.dumps(series))
-    (destino / "numeros.json").write_text(json.dumps(numeros, ensure_ascii=False, indent=1), encoding="utf-8")
-    (destino / "series.json").write_text(json.dumps(series, ensure_ascii=False, indent=1), encoding="utf-8")
-    planilha(destino / "numeros_e_series.xlsx", numeros, series)
     linhas = [f"Informe nº {a.numero}, SE {a.se} de {a.ano}. Programa {VERSAO}. Rodada {a.rodada}.",
               f"Corte do SIVEP-Gripe (digitação): {a.ate}. Corte do GAL (liberação): {a.ate_gal}.", "", "SIVEP-Gripe, SRAG hospitalizado:"]
     linhas += [f"  {r['arquivo']}: {r['linhas']} fichas, {r['colunas_na_entrada']} colunas, ano mais frequente {r['ano_mais_frequente']}" for r in resumo_srag]
@@ -147,7 +148,17 @@ def rodar(a) -> Path:
     linhas += ["", "Conferência das saídas (nenhum dado de paciente):",
                f"  procurados {len(codigos)} códigos (CPF, CNS, ficha, requisição) e {len(nomes)} nomes lidos nesta rodada, e sequências de "
                f"{saidas.MIN_DIGITOS} ou mais dígitos: nada encontrado"]
-    (destino / "registro.txt").write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    try:
+        (destino / "numeros.json").write_text(json.dumps(numeros, ensure_ascii=False, indent=1), encoding="utf-8")
+        (destino / "series.json").write_text(json.dumps(series, ensure_ascii=False, indent=1), encoding="utf-8")
+        planilha(destino / "numeros_e_series.xlsx", numeros, series)
+        for n in desenhos:
+            (destino / f"figura_{n}.svg").write_text(desenhos[n], encoding="utf-8")
+            (destino / f"figura_{n}.png").write_bytes(imagens[n])
+        (destino / "registro.txt").write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    except BaseException:                                   # saída pela metade não fica no disco
+        saidas.apagar(destino)
+        raise
     problemas = saidas.conferir(destino, codigos, nomes, entradas, {saidas._nome(v) for v in series["nomes"].values()})
     if problemas:                                          # o registro acima só fica no disco quando a conferência passa
         saidas.apagar(destino)

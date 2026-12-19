@@ -9,6 +9,7 @@ o programa abre o que gravou e procura
       caracteres ou mais e algum dígito, e nome de paciente com 3 palavras ou mais (sem contar de, da, do, dos, das, e).
       O código só de dígitos é procurado também com pontuação no meio (123.456.789-01).
 Se achar, quem chamou apaga as saídas e para. As mensagens dizem o tipo e a contagem, nunca o valor.
+Das figuras, o SVG é lido por inteiro (textos e atributos); o PNG é imagem, desenhada do SVG já conferido, e não é lido.
 
 Não é comparado por valor: nome de 1 ou 2 palavras, nome da mãe, endereço (o programa não os usa).
 """
@@ -20,7 +21,10 @@ import pandas as pd
 
 from . import leitura as dc
 
-PREVISTOS = ("numeros.json", "numeros_e_series.xlsx", "registro.txt", "series.json")
+FIGURAS = tuple(f"figura_{n}.{ext}" for n in range(1, 7) for ext in ("png", "svg"))
+PREVISTOS = tuple(sorted(("numeros.json", "numeros_e_series.xlsx", "registro.txt", "series.json") + FIGURAS))
+# atributos de desenho do SVG (coordenadas): entram na busca de número longo e de nome, não na busca "com pontuação no meio"
+_GEOMETRIA = {"d", "points", "transform", "viewBox"}
 MIN_DIGITOS = 8
 MIN_CODIGO = 8
 MIN_PALAVRAS_NOME = 3
@@ -65,9 +69,10 @@ def identificadores(tabelas: list[pd.DataFrame]) -> tuple[set[str], set[str]]:
     return codigos, nomes
 
 
-def _unidades(destino: Path) -> tuple[list[tuple[str, str]], list[tuple[str, int]], list[str]]:
-    """Tudo o que está escrito nas saídas: textos (chaves, células, linhas) e números inteiros, com o arquivo de origem."""
-    textos, inteiros, ilegiveis = [], [], []
+def _unidades(destino: Path) -> tuple[list[tuple[str, str]], list[tuple[str, int]], list[str], list[tuple[str, str]]]:
+    """Tudo o que está escrito nas saídas: textos (chaves, células, linhas, textos e atributos dos SVG), números inteiros e,
+    à parte, as coordenadas de desenho dos SVG, com o arquivo de origem. O PNG é imagem: só se confere que é um PNG."""
+    textos, inteiros, ilegiveis, geometria = [], [], [], []
 
     def valor(arq: str, v) -> None:
         if v is None or isinstance(v, bool):
@@ -99,6 +104,17 @@ def _unidades(destino: Path) -> tuple[list[tuple[str, str]], list[tuple[str, int
                 anda(p.name, json.loads(p.read_text(encoding="utf-8")))
             elif p.suffix == ".txt":
                 textos += [(p.name, linha) for linha in p.read_text(encoding="utf-8").splitlines()]
+            elif p.suffix == ".svg":
+                import xml.etree.ElementTree as ET
+                for el in ET.fromstring(p.read_text(encoding="utf-8")).iter():
+                    for parte in (el.text, el.tail):
+                        if parte and parte.strip():
+                            textos.append((p.name, parte))
+                    for k, v in el.attrib.items():
+                        (geometria if k in _GEOMETRIA else textos).append((p.name, v))
+            elif p.suffix == ".png":
+                if p.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+                    ilegiveis.append(p.name)
             else:
                 from openpyxl import load_workbook
                 wb = load_workbook(p, read_only=True)
@@ -110,7 +126,7 @@ def _unidades(destino: Path) -> tuple[list[tuple[str, str]], list[tuple[str, int
                 wb.close()
         except Exception:                                  # saída que não abre não pode ser dada como conferida
             ilegiveis.append(p.name)
-    return textos, inteiros, ilegiveis
+    return textos, inteiros, ilegiveis, geometria
 
 
 def conferir(destino: Path, codigos: set[str], nomes: set[str], arquivos_de_entrada: set[str], nomes_permitidos: set[str] = frozenset()) -> list[str]:
@@ -122,7 +138,7 @@ def conferir(destino: Path, codigos: set[str], nomes: set[str], arquivos_de_entr
     faltam = [n for n in PREVISTOS if not (destino / n).is_file()]
     if faltam:
         problemas.append(f"saída prevista que não foi gravada: {', '.join(faltam)}")
-    textos, inteiros, ilegiveis = _unidades(destino)
+    textos, inteiros, ilegiveis, geometria = _unidades(destino)
     if ilegiveis:
         problemas.append(f"saída que não abre para a conferência: {', '.join(ilegiveis)}")
 
@@ -132,7 +148,7 @@ def conferir(destino: Path, codigos: set[str], nomes: set[str], arquivos_de_entr
         if len(str(abs(n))) >= MIN_DIGITOS:
             onde[arq] = onde.get(arq, 0) + 1
     entradas = sorted(arquivos_de_entrada, key=len, reverse=True)
-    for arq, t in textos:
+    for arq, t in textos + geometria:
         for nome in entradas:
             t = t.replace(nome, " ")
         k = len(_SEQUENCIA.findall(t))
@@ -143,9 +159,10 @@ def conferir(destino: Path, codigos: set[str], nomes: set[str], arquivos_de_entr
 
     # (c) valores de identificação lidos nesta rodada
     tudo = [t for _, t in textos] + [str(abs(n)) for _, n in inteiros]
+    juntos = {d for t in tudo for d in _DIGITOS.findall(_SEPARADOR.sub("", t))}
+    tudo += [t for _, t in geometria]
     como_codigo = "\n".join(_codigo(t) for t in tudo)
     palavras = set(_PALAVRA.findall(como_codigo))
-    juntos = {d for t in tudo for d in _DIGITOS.findall(_SEPARADOR.sub("", t))}
     n_cod = sum(1 for c in codigos if c in juntos or ((ps := _PALAVRA.findall(c)) and all(p in palavras for p in ps) and c in como_codigo))
     if n_cod:
         problemas.append(f"código de identificação lido nesta rodada (CPF, CNS, ficha ou requisição): {n_cod}")
