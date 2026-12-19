@@ -7,8 +7,10 @@ Uso:
 --ate é a última data de digitação aceita no SIVEP-Gripe; --ate-gal, a última data de liberação aceita no GAL (sem ela,
 vale --ate). Os lotes do GAL dados em --gal são guardados em PASTA/acumulado/gal/<rodada>/ e juntados aos das rodadas
 anteriores; sem --gal, vale só o que já está guardado. As saídas vão para PASTA/saida/informe_<numero>_<rodada>/ (ou para a
-pasta dada em --saida) e só têm contagens: nenhuma linha de paciente é gravada. A pasta acumulado/ guarda cópias das
-exportações do GAL como vieram, com dados de pacientes: ela fica na máquina da equipe e não se compartilha.
+pasta dada em --saida) e só têm contagens: nenhuma linha de paciente é gravada. Depois de gravar, o programa confere as
+próprias saídas (nucleo/saidas.py): se achar número longo ou qualquer CPF, CNS, número de ficha, requisição ou nome lido
+nesta rodada, apaga as saídas e para. A pasta acumulado/ guarda cópias das exportações do GAL como vieram, com dados de
+pacientes: ela fica na máquina da equipe e não se compartilha.
 """
 import argparse
 import datetime as dt
@@ -22,11 +24,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from nucleo import calculo, juncao, preparo
+from nucleo import calculo, juncao, preparo, saidas
 from nucleo.calculo import Parou
 
 warnings.simplefilter("ignore", pd.errors.PerformanceWarning)
-VERSAO = "0.0.1"
+VERSAO = "0.0.2"
 SRAG_COLUNAS = {"DT_SIN_PRI", "DT_NOTIFIC", "DT_DIGITA", "SG_UF", "CO_MUN_RES", "CLASSI_FIN", "CS_SEXO", "NU_IDADE_N", "TP_IDADE",
                 "PCR_SARS2", "AN_SARS2", "PCR_FLUASU", "TP_FLU_PCR", "TP_FLU_AN", "PCR_FLUBLI", "PCR_VSR", "AN_VSR", "PCR_RINO",
                 "PCR_ADENO", "AN_ADENO", "PCR_METAP", "PCR_PARA1", "PCR_PARA2", "PCR_PARA3", "PCR_PARA4", "AN_PARA1", "AN_PARA2",
@@ -120,6 +122,8 @@ def rodar(a) -> Path:
     rodadas = ler_gal(acumulado)
     gal, lotes, historico, _ = juncao.juntar([(n, d) for n, d, _ in rodadas])
     srag, resumo_srag = ler_srag([Path(p) for p in a.srag])
+    codigos, nomes = saidas.identificadores([srag] + [d for _, d, _ in rodadas])
+    entradas = {Path(p).name for p in a.srag} | {p.name for p in acumulado.glob("*/*")}
     a.sivep = [r["arquivo"] for r in resumo_srag]
     a.regra = "informe"
     if min(pd.Timestamp(a.ate), pd.Timestamp(a.ate_gal)) < calculo.week_start(a.ano, a.se) + pd.Timedelta(days=6):
@@ -140,7 +144,15 @@ def rodar(a) -> Path:
     linhas += ["  " + "; ".join(f"{k} {v}" for k, v in h.items()) for h in historico] + ["  " + n for n in notas]
     linhas += ["", "Resultado:"] + [f"  {numeros[k]['o_que']}: {numeros[k]['texto']}" for k in ("gal.amostras", "gal.positivas", "srag.casos", "srag4.casos")]
     linhas += [f"  fichas das quatro semanas sem sexo ou idade: {series['idade_fora']}"]
+    linhas += ["", "Conferência das saídas (nenhum dado de paciente):",
+               f"  procurados {len(codigos)} códigos (CPF, CNS, ficha, requisição) e {len(nomes)} nomes lidos nesta rodada, e sequências de "
+               f"{saidas.MIN_DIGITOS} ou mais dígitos: nada encontrado"]
     (destino / "registro.txt").write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    problemas = saidas.conferir(destino, codigos, nomes, entradas, {saidas._nome(v) for v in series["nomes"].values()})
+    if problemas:                                          # o registro acima só fica no disco quando a conferência passa
+        saidas.apagar(destino)
+        raise Parou("a conferência das saídas achou " + "; ".join(problemas) + ". As saídas desta rodada foram apagadas e não devem ser "
+                    "usadas; avise quem mantém o programa.")
     return destino
 
 

@@ -1,0 +1,167 @@
+"""Conferência das saídas de uma rodada: nenhuma pode levar dado de paciente.
+
+As saídas são tabelas de contagem, e é essa forma que protege. Esta conferência é a segunda barreira: depois de gravar,
+o programa abre o que gravou e procura
+  (a) arquivo que ele não gravou na pasta da rodada;
+  (b) sequência de 8 ou mais dígitos que não seja casa decimal (CPF, CNS, telefone, número de ficha ou de requisição),
+      descontados os nomes dos arquivos de entrada;
+  (c) qualquer valor de identificação lido nesta rodada: CPF, CNS, número de ficha, requisição e outros códigos com 8
+      caracteres ou mais e algum dígito, e nome de paciente com 3 palavras ou mais (sem contar de, da, do, dos, das, e).
+      O código só de dígitos é procurado também com pontuação no meio (123.456.789-01).
+Se achar, quem chamou apaga as saídas e para. As mensagens dizem o tipo e a contagem, nunca o valor.
+
+Não é comparado por valor: nome de 1 ou 2 palavras, nome da mãe, endereço (o programa não os usa).
+"""
+import json
+import re
+from pathlib import Path
+
+import pandas as pd
+
+from . import leitura as dc
+
+PREVISTOS = ("numeros.json", "numeros_e_series.xlsx", "registro.txt", "series.json")
+MIN_DIGITOS = 8
+MIN_CODIGO = 8
+MIN_PALAVRAS_NOME = 3
+# 8 ou mais dígitos seguidos que não são a parte decimal de um número (não vêm logo depois de "dígito + ponto ou vírgula")
+_SEQUENCIA = re.compile(r"(?<!\d)(?<!\d[.,])\d{%d,}" % MIN_DIGITOS)
+_PALAVRA = re.compile(r"[0-9A-Z]+")
+_SEPARADOR = re.compile(r"(?<=\d)[ .\-/](?=\d)")          # pontuação entre dois dígitos: 123.456.789-01, 898 0012 3456 7890
+_DIGITOS = re.compile(r"\d{%d,}" % MIN_CODIGO)
+_COLUNAS_NOME = {"pessoa_id_nns"}
+_COLUNAS_FORA = {"pessoa_id", "pessoa_id_regra"}          # pessoa_id repete CPF, CNS ou nome; a regra é um rótulo
+
+
+def _nome(v) -> str:
+    """Mesma forma do nome usado para reconhecer a mesma pessoa: maiúsculas, sem acento, sem pontuação, sem partículas."""
+    t = re.sub(r"[^A-Z ]+", " ", dc.sem_acento(str(v)).upper())
+    return " ".join(x for x in t.split() if x not in dc.PARTICULAS)
+
+
+def _codigo(v) -> str:
+    return dc.sem_acento(str(v)).upper().strip()
+
+
+def identificadores(tabelas: list[pd.DataFrame]) -> tuple[set[str], set[str]]:
+    """Códigos e nomes de paciente presentes nas tabelas lidas (só em memória), na forma em que são comparados."""
+    codigos, nomes = set(), set()
+    for df in tabelas:
+        for col in df.columns:
+            if col in _COLUNAS_FORA or not (col.endswith("_id") or col.startswith("pessoa_id_")):
+                continue
+            valores = df[col].dropna().astype(str).unique()
+            if col in _COLUNAS_NOME:
+                for v in valores:
+                    n = _nome(v.split("|")[0])
+                    if len(n.split()) >= MIN_PALAVRAS_NOME:
+                        nomes.add(n)
+            else:
+                for v in valores:
+                    for parte in v.split("|"):
+                        c = _codigo(parte)
+                        if len(c) >= MIN_CODIGO and any(ch.isdigit() for ch in c):
+                            codigos.add(c)
+    return codigos, nomes
+
+
+def _unidades(destino: Path) -> tuple[list[tuple[str, str]], list[tuple[str, int]], list[str]]:
+    """Tudo o que está escrito nas saídas: textos (chaves, células, linhas) e números inteiros, com o arquivo de origem."""
+    textos, inteiros, ilegiveis = [], [], []
+
+    def valor(arq: str, v) -> None:
+        if v is None or isinstance(v, bool):
+            return
+        if isinstance(v, int):
+            inteiros.append((arq, v))
+        elif isinstance(v, float):
+            if v.is_integer():
+                inteiros.append((arq, int(v)))
+        else:
+            textos.append((arq, str(v)))
+
+    def anda(arq: str, v) -> None:
+        if isinstance(v, dict):
+            for k, x in v.items():
+                textos.append((arq, str(k)))
+                anda(arq, x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                anda(arq, x)
+        else:
+            valor(arq, v)
+
+    for p in sorted(destino.iterdir()):
+        if not p.is_file() or p.name not in PREVISTOS:
+            continue
+        try:
+            if p.suffix == ".json":
+                anda(p.name, json.loads(p.read_text(encoding="utf-8")))
+            elif p.suffix == ".txt":
+                textos += [(p.name, linha) for linha in p.read_text(encoding="utf-8").splitlines()]
+            else:
+                from openpyxl import load_workbook
+                wb = load_workbook(p, read_only=True)
+                for ws in wb.worksheets:
+                    textos.append((p.name, ws.title))
+                    for linha in ws.iter_rows(values_only=True):
+                        for c in linha:
+                            valor(p.name, c)
+                wb.close()
+        except Exception:                                  # saída que não abre não pode ser dada como conferida
+            ilegiveis.append(p.name)
+    return textos, inteiros, ilegiveis
+
+
+def conferir(destino: Path, codigos: set[str], nomes: set[str], arquivos_de_entrada: set[str], nomes_permitidos: set[str] = frozenset()) -> list[str]:
+    """Lista de problemas (tipo e contagem); vazia quando as saídas podem ficar."""
+    problemas = []
+    alheios = sorted(p.name for p in destino.iterdir() if p.name not in PREVISTOS)
+    if alheios:
+        problemas.append(f"arquivo ou pasta que o programa não gravou na pasta da rodada: {len(alheios)}")
+    faltam = [n for n in PREVISTOS if not (destino / n).is_file()]
+    if faltam:
+        problemas.append(f"saída prevista que não foi gravada: {', '.join(faltam)}")
+    textos, inteiros, ilegiveis = _unidades(destino)
+    if ilegiveis:
+        problemas.append(f"saída que não abre para a conferência: {', '.join(ilegiveis)}")
+
+    # (b) sequências longas de dígitos
+    onde: dict[str, int] = {}
+    for arq, n in inteiros:
+        if len(str(abs(n))) >= MIN_DIGITOS:
+            onde[arq] = onde.get(arq, 0) + 1
+    entradas = sorted(arquivos_de_entrada, key=len, reverse=True)
+    for arq, t in textos:
+        for nome in entradas:
+            t = t.replace(nome, " ")
+        k = len(_SEQUENCIA.findall(t))
+        if k:
+            onde[arq] = onde.get(arq, 0) + k
+    if onde:
+        problemas.append(f"sequência de {MIN_DIGITOS} ou mais dígitos: " + ", ".join(f"{k} em {a}" for a, k in sorted(onde.items())))
+
+    # (c) valores de identificação lidos nesta rodada
+    tudo = [t for _, t in textos] + [str(abs(n)) for _, n in inteiros]
+    como_codigo = "\n".join(_codigo(t) for t in tudo)
+    palavras = set(_PALAVRA.findall(como_codigo))
+    juntos = {d for t in tudo for d in _DIGITOS.findall(_SEPARADOR.sub("", t))}
+    n_cod = sum(1 for c in codigos if c in juntos or ((ps := _PALAVRA.findall(c)) and all(p in palavras for p in ps) and c in como_codigo))
+    if n_cod:
+        problemas.append(f"código de identificação lido nesta rodada (CPF, CNS, ficha ou requisição): {n_cod}")
+    como_nome = "\n".join(f" {_nome(t)} " for t in tudo)
+    palavras = set(como_nome.split())
+    n_nome = sum(1 for n in nomes if n not in nomes_permitidos and all(p in palavras for p in n.split()) and f" {n} " in como_nome)
+    if n_nome:
+        problemas.append(f"nome de paciente lido nesta rodada: {n_nome}")
+    return problemas
+
+
+def apagar(destino: Path) -> None:
+    """Apaga o que o programa gravou nesta rodada (e a pasta, se ficar vazia). Arquivo alheio não é tocado."""
+    for n in PREVISTOS:
+        (destino / n).unlink(missing_ok=True)
+    try:
+        destino.rmdir()
+    except OSError:
+        pass

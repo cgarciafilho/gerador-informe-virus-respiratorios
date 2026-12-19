@@ -100,6 +100,82 @@ def main() -> int:
         rc8, _ = rodar(tmp / "f", srag, gal, "--saida", str(tmp / "fora"))
         confere(rc8 == 0 and (tmp / "fora" / "informe_30_2026-12-16" / "numeros.json").is_file() and not (tmp / "f" / "saida").exists(),
                 "T19 --saida leva as saídas para outra pasta")
+
+        # --- conferência das saídas dentro da rodada: valores plantados vêm dos arquivos inventados, lidos aqui sem o programa
+        from dbfread import DBF
+        from openpyxl import Workbook
+        from nucleo import preparo, saidas
+        reg = (saida / "registro.txt").read_text(encoding="utf-8")
+        m = re.search(r"procurados (\d+) códigos .* e (\d+) nomes", reg)
+        confere(bool(m) and int(m.group(1)) > 0 and int(m.group(2)) > 0,
+                f"T20 o registro diz o que foi procurado nas saídas ({m.group(1) if m else '?'} códigos, {m.group(2) if m else '?'} nomes)")
+        ficha = next(f for f in DBF(str(srag[0]), encoding="latin-1") if str(f["NU_CPF"] or "").strip())
+        cpf, nome = str(ficha["NU_CPF"]).strip(), str(ficha["NM_PACIENT"]).strip()
+        with open(gal[0], encoding="latin-1") as fh:
+            cab, linha = (fh.readline().rstrip("\n").split(";") for _ in range(2))
+        req = linha[cab.index("Requisição")]
+        tabelas = [preparo.preparar([q], "sivep_srag", rodar_informe.SRAG_COLUNAS, rodar_informe.SRAG_PAPEIS)[0] for q in srag]
+        tabelas.append(preparo.preparar(gal, "gal", rodar_informe.juncao.NEEDED, rodar_informe.juncao.NEEDED_ROLES)[0])
+        codigos, nomes = saidas.identificadores(tabelas)
+        entradas = {q.name for q in srag + gal}
+
+        def plantar(rotulo: str, mexe, entradas_=entradas) -> list[str]:
+            d = tmp / "plantado" / rotulo
+            shutil.copytree(saida, d)
+            mexe(d)
+            return saidas.conferir(d, codigos, nomes, entradas_)
+
+        def no_json(d: Path, valor) -> None:
+            j = json.loads((d / "numeros.json").read_text(encoding="utf-8"))
+            j["plantado"] = {"valor": valor, "lista": [valor, 2]}
+            (d / "numeros.json").write_text(json.dumps(j), encoding="utf-8")
+
+        def na_planilha(d: Path, valor) -> None:
+            from openpyxl import load_workbook
+            wb = load_workbook(d / "numeros_e_series.xlsx")
+            wb.create_sheet("plantado").append(["x", valor])
+            wb.save(d / "numeros_e_series.xlsx")
+
+        def no_registro(d: Path, texto: str) -> None:
+            with open(d / "registro.txt", "a", encoding="utf-8") as fh:
+                fh.write(texto + "\n")
+
+        confere(plantar("nada", lambda d: None) == [], "T21 cópia das saídas sem nada plantado: nenhum problema")
+        pr = plantar("onze", lambda d: no_json(d, 12345678901))
+        confere(len(pr) == 1 and "dígitos: 2 em numeros.json" in pr[0], "T22 número de 11 dígitos no numeros.json (valor e item de lista): pego, com a contagem")
+        pr = plantar("req", lambda d: no_registro(d, f"requisição {req}."))
+        confere(any("código de identificação" in x for x in pr), "T23 requisição do arquivo inventado no registro.txt: pega como código lido")
+        fmt = f"{cpf[:3]}.{cpf[3:6]}.{cpf[6:9]}-{cpf[9:]}"
+        pr = plantar("cpf", lambda d: na_planilha(d, fmt))
+        confere(len(pr) == 1 and "código de identificação" in pr[0], "T24 CPF do arquivo inventado, com pontos e traço, numa célula da planilha: pego como código lido")
+        pr = plantar("nome", lambda d: na_planilha(d, "Paciente: " + nome.title()))
+        confere(len(pr) == 1 and "nome de paciente" in pr[0], "T25 nome de paciente do arquivo inventado numa célula da planilha (minúsculas): pego")
+        pr = plantar("alheio", lambda d: (d / "lista.csv").write_text("x", encoding="utf-8"))
+        confere(len(pr) == 1 and "não gravou" in pr[0], "T26 arquivo a mais na pasta da rodada: pego")
+        pr = plantar("decimal", lambda d: (no_json(d, 49.55653343669), no_registro(d, "percentual 31,05882352941% e 0.31058823529411766")))
+        confere(pr == [], "T27 casas decimais longas (número e texto) não são acusadas")
+        com_data = "SRAG_20261216.dbf"
+        pr = plantar("arquivo", lambda d: no_registro(d, f"  {com_data}: 10 fichas"), entradas | {com_data})
+        pr2 = plantar("arquivo2", lambda d: no_registro(d, f"  {com_data}: 10 fichas"))
+        confere(pr == [] and len(pr2) == 1 and "dígitos" in pr2[0], "T28 nome de arquivo de entrada com 8 dígitos não é acusado; o mesmo texto sem ser arquivo de entrada é")
+        msgs = " ".join(plantar("msg_req", lambda d: no_registro(d, req)) + plantar("msg_cpf", lambda d: na_planilha(d, cpf))
+                        + plantar("msg_nome", lambda d: na_planilha(d, nome)))
+        confere(bool(msgs) and all(v not in msgs for v in (req, cpf, nome)), "T29 as mensagens não repetem o valor achado")
+
+        original = rodar_informe.planilha
+
+        def planilha_que_vaza(destino, numeros, series):
+            original(destino, numeros, series)
+            na_planilha(destino.parent, cpf)
+
+        rodar_informe.planilha = planilha_que_vaza
+        try:
+            rc9, txt9 = rodar(tmp / "g", srag, gal)
+        finally:
+            rodar_informe.planilha = original
+        sobrou = [q.name for q in (tmp / "g" / "saida").rglob("*") if q.is_file()]
+        confere(rc9 == 1 and "PAROU" in txt9 and "apagadas" in txt9 and cpf not in txt9 and not sobrou,
+                f"T30 vazamento forçado numa rodada inteira (CPF na planilha): para, não mostra o valor e não sobra saída (arquivos: {len(sobrou)})")
     print(f"\n{len(FALHAS)} falha(s)")
     return 1 if FALHAS else 0
 
