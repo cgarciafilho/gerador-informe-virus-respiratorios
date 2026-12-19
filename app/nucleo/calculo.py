@@ -310,7 +310,8 @@ def prepare(d: pd.DataFrame) -> pd.DataFrame:
 def gal_table(gal: pd.DataFrame, ate: pd.Timestamp) -> pd.DataFrame:
     rel = pd.to_datetime(gal["Data da Liberação"])
     if rel.max() < ate:
-        raise Parou(f"GAL: a base vai até {rel.max().date()}, antes de {ate.date()}")
+        raise Parou(f"GAL: o último resultado liberado nos lotes é de {rel.max():%d/%m/%Y}, antes da data de corte do GAL pedida ({ate:%d/%m/%Y}). "
+                    f"Rode de novo com a data do GAL até {rel.max():%d/%m/%Y}, ou inclua o lote que falta")
     s, _ = sample_table(gal[rel <= ate], regions())
     return s.assign(wk=(s["ano_epi"] * 100 + s["semana"]).astype(int))
 
@@ -364,7 +365,7 @@ def compute(srag: pd.DataFrame, gal: pd.DataFrame, a) -> tuple[Numbers, dict]:
 
     x = srag_table(srag, ate, weeks)
     base = (f"fichas de SRAG hospitalizado com DT_DIGITA até {a.ate}, SG_UF = CE e CO_MUN_RES começando por 23, sem duplicadas (mesma pessoa a menos de 30 dias, regra "
-            "do MS do e1.casos_b), semana de DT_SIN_PRI de {}")
+            "de duplicidade do Ministério da Saúde, descrita no LEIA-ME), semana de DT_SIN_PRI de {}")
     for lab, z, txt in (("srag", x, per), ("srag4", x[x["wk"].isin(last4)], four)):
         n, b = len(z), base.format(txt)
         N.count(f"{lab}.casos", n, "E1", f"casos de SRAG, {txt}", b)

@@ -30,7 +30,7 @@ from nucleo import calculo, complemento, figuras, imagem, juncao, preparo, saida
 from nucleo.calculo import Parou
 
 warnings.simplefilter("ignore", pd.errors.PerformanceWarning)
-VERSAO = "0.2.0"
+VERSAO = "0.3.0"
 ALTURAS = {1: 403, 2: 403, 3: 299, 4: 299, 5: 427, 6: 495}     # altura de cada figura em px (largura 1000; Figura 5, 690)
 SRAG_COLUNAS = {"DT_SIN_PRI", "DT_NOTIFIC", "DT_DIGITA", "SG_UF", "CO_MUN_RES", "CLASSI_FIN", "CS_SEXO", "NU_IDADE_N", "TP_IDADE",
                 "PCR_SARS2", "AN_SARS2", "PCR_FLUASU", "TP_FLU_PCR", "TP_FLU_AN", "PCR_FLUBLI", "PCR_VSR", "AN_VSR", "PCR_RINO",
@@ -39,6 +39,7 @@ SRAG_COLUNAS = {"DT_SIN_PRI", "DT_NOTIFIC", "DT_DIGITA", "SG_UF", "CO_MUN_RES", 
 SRAG_COLUNAS |= complemento.SRAG_COLUNAS
 SRAG_PAPEIS = {"cpf", "cns", "nome", "data_nascimento", "sexo", "registro"}
 RODADA = r"\d{4}-\d{2}-\d{2}[a-z]?"
+PASTA = Path(__file__).resolve().parent.parent / "trabalho"    # ao lado de app/: lotes do GAL guardados e saídas
 
 
 def sha256(p: Path) -> str:
@@ -171,6 +172,11 @@ def planilha_auxiliar(destino: Path, aux: dict) -> None:
     wb.save(destino)
 
 
+def sem_codigo_interno(numeros: dict) -> dict:
+    """Os números como vão para as saídas: sem o código de trabalho de quem escreveu a regra (campo est), que não diz nada a quem lê."""
+    return {k: {c: v for c, v in n.items() if c != "est"} for k, n in numeros.items()}
+
+
 def rodar(a) -> Path:
     base = Path(a.pasta)
     acumulado = base / "acumulado" / "gal"
@@ -190,10 +196,12 @@ def rodar(a) -> Path:
     if min(pd.Timestamp(a.ate), pd.Timestamp(a.ate_gal)) < calculo.week_start(a.ano, a.se) + pd.Timedelta(days=6):
         raise Parou(f"a data de corte ({a.ate}; GAL {a.ate_gal}) é anterior ao fim da SE {a.se} de {a.ano}")
     numeros, series = calculo.compute(srag, gal, a)
+    numeros = sem_codigo_interno(numeros)
     series = json.loads(json.dumps(series))
     S = dict(series, primeiro_ano=min(r["ano_mais_frequente"] for r in resumo_srag),
              anos_desde=min(r["ano_mais_frequente"] for r in resumo_srag + resumo_ant))
     aux = json.loads(json.dumps(complemento.compute(srag, anteriores, gal, sg, [r["arquivo"] for r in resumo_sg], S, a.numero)))
+    aux["numeros"] = sem_codigo_interno(aux["numeros"])
     desenhos = figuras.desenhar(series, ALTURAS)                  # tudo em memória antes de gravar qualquer saída
     imagens = {n: imagem.png(svg) for n, svg in desenhos.items()}
     destino = (Path(a.saida) if a.saida else base / "saida") / f"informe_{a.numero}_{a.rodada}"
@@ -218,15 +226,15 @@ def rodar(a) -> Path:
                f"  procurados {len(codigos)} códigos (CPF, CNS, ficha, requisição) e {len(nomes)} nomes lidos nesta rodada, e sequências de "
                f"{saidas.MIN_DIGITOS} ou mais dígitos: nada encontrado"]
     try:
-        (destino / "numeros.json").write_text(json.dumps(numeros, ensure_ascii=False, indent=1), encoding="utf-8")
-        (destino / "series.json").write_text(json.dumps(series, ensure_ascii=False, indent=1), encoding="utf-8")
+        (destino / "numeros.json").write_text(json.dumps(numeros, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+        (destino / "series.json").write_text(json.dumps(series, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
         planilha(destino / "numeros_e_series.xlsx", numeros, series)
-        (destino / "tabelas_auxiliares.json").write_text(json.dumps(aux, ensure_ascii=False, indent=1), encoding="utf-8")
+        (destino / "tabelas_auxiliares.json").write_text(json.dumps(aux, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
         planilha_auxiliar(destino / "tabelas_auxiliares.xlsx", aux)
         for n in desenhos:
-            (destino / f"figura_{n}.svg").write_text(desenhos[n], encoding="utf-8")
+            (destino / f"figura_{n}.svg").write_text(desenhos[n], encoding="utf-8", newline="\n")
             (destino / f"figura_{n}.png").write_bytes(imagens[n])
-        (destino / "registro.txt").write_text("\n".join(linhas) + "\n", encoding="utf-8")
+        (destino / "registro.txt").write_text("\n".join(linhas) + "\n", encoding="utf-8", newline="\n")
     except BaseException:                                   # saída pela metade não fica no disco
         saidas.apagar(destino)
         raise
@@ -251,7 +259,7 @@ def main(argv=None) -> int:
     ap.add_argument("--gal", nargs="*", default=[], help="lotes novos do GAL")
     ap.add_argument("--srag-anteriores", nargs="*", default=[], help="exportações de SRAG de anos anteriores (só para a tabela de casos por ano)")
     ap.add_argument("--sentinela", nargs="*", default=[], help="exportação da ficha de síndrome gripal das unidades sentinela")
-    ap.add_argument("--pasta", default=str(Path(__file__).resolve().parent.parent / "trabalho"))
+    ap.add_argument("--pasta", default=str(PASTA))
     ap.add_argument("--saida", help="pasta das saídas (só contagens); sem ela, PASTA/saida")
     ap.add_argument("--rodada", default=dt.date.today().isoformat())
     a = ap.parse_args(argv)

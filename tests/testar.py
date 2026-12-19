@@ -293,6 +293,61 @@ def main() -> int:
         rc12, txt12 = rodar(tmp / "j", srag, gal, "--sentinela", str(ruim))
         confere(rc12 == 1 and "PAROU" in txt12 and "PCR_RESUL" in txt12 and not [q for q in (tmp / "j" / "saida").rglob("*") if q.is_file()],
                 "T47 sentinela com código fora do dicionário: para, diz a coluna e não deixa saída")
+        # ---- texto das saídas sem nome interno (R2) e modo de arrastar (L1 a L4)
+        import arrastar
+        import datetime as dt
+        textos = "".join((d11 / f).read_text(encoding="utf-8") for f in ("numeros.json", "series.json", "tabelas_auxiliares.json", "registro.txt"))
+        textos += "".join((d11 / f"figura_{i}.svg").read_text(encoding="utf-8") for i in range(1, 7)) + celulas
+        wb = load_workbook(d11 / "numeros_e_series.xlsx", read_only=True)
+        textos += " ".join(str(c) for ws in wb.worksheets for linha in ws.iter_rows(values_only=True) for c in linha if c is not None)
+        wb.close()
+        internos = re.findall(r"\be\d+\.|\b[ED]\d{1,3}\b|\b[a-z]\d{2}[a-z]?_[a-z]|casos_b|\"est\"", textos)
+        n11 = json.loads((d11 / "numeros.json").read_text(encoding="utf-8"))
+        confere(not internos and "descrita no LEIA-ME" in n11["srag.casos"]["regra"] and len(re.findall(r"\bE1\b", 'regra E1 "est"')) == 1,
+                f"T48 nenhum nome interno nas saídas (código de trabalho, nome de script): {len(internos)} ocorrência(s)")
+
+        HOJE = dt.date(2026, 12, 16)
+
+        def arrastado(pasta: Path, arquivos: list[Path], respostas: list[str]) -> tuple[int, str]:
+            fila = iter(respostas)
+
+            def entrada(texto):
+                print(texto, end="")
+                return next(fila)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = arrastar.main([str(q) for q in arquivos], entrada=entrada, hoje=HOJE, pasta=pasta)
+            return rc, out.getvalue()
+
+        todos = [sg, gal[1], srag[1], ant, gal[0], srag[0]] + gal[2:]          # fora de ordem
+        rc13, txt13 = arrastado(tmp / "k", todos, ["30", "49", "", "15/12/2026", "s"])
+        dk = tmp / "k" / "saida" / "informe_30_2026-12-16"
+        iguais = rc13 == 0 and all((dk / f).read_bytes() == (d11 / f).read_bytes() for f in saidas.PREVISTOS if not f.endswith((".xlsx", ".png", "registro.txt")))
+        confere(iguais and "RESULTADO: OK" in txt13 and f"SRAG de anos anteriores (só tabelas auxiliares): {ant.name} (2024)" in txt13
+                and "SE 49 de 2026 (06/12/2026 a 12/12/2026)" in txt13,
+                "T49 arquivos arrastados fora de ordem: cada um reconhecido pelo conteúdo; números, séries, tabelas e desenhos iguais aos da linha de comando")
+        estranho = ent / "anotacoes.txt"
+        estranho.write_text("nada", encoding="utf-8")
+        rc14, txt14 = arrastado(tmp / "l", todos + [estranho], ["30", "49/2026", "", "", "s"])
+        rc15, txt15 = arrastado(tmp / "m", [srag[1]] + gal, ["30", "49", "", "", "s"])
+        confere(rc14 == 1 and "PAROU: não reconheci anotacoes.txt" in txt14 and not (tmp / "l").exists()
+                and rc15 == 1 and "faltou a exportação de SRAG hospitalizado de 2025" in txt15 and not (tmp / "m").exists(),
+                "T50 arquivo que não é do SIVEP-Gripe nem do GAL, ou falta do SRAG de um dos dois anos: para e diz qual, sem gravar nada")
+        rc16, txt16 = arrastado(tmp / "n", todos, ["trinta", "30", "60", "50", "49", "31/02/2026", "10/12/2026", "", "15/12/2026", "s"])
+        dn = tmp / "n" / "saida" / "informe_30_2026-12-16"
+        confere(rc16 == 0 and txt16.count("Não entendi") == 5 and "ainda não terminou" in txt16 and "SE 49 de 2026" in txt16 and "de 2025 (" not in txt16 and "anterior ao fim da semana" in txt16
+                and json.loads((dn / "series.json").read_text(encoding="utf-8"))["ate"] == "2026-12-16",
+                "T51 respostas inválidas (texto, semana 60, semana que não terminou, data impossível, corte antes do fim da semana): pergunta de novo; Enter usa o padrão")
+        rc20, txt20 = arrastado(tmp / "r", todos, ["30", "49", "", "", "s"])
+        confere(rc20 == 1 and "antes da data de corte do GAL pedida (16/12/2026)" in txt20 and "até 15/12/2026" in txt20 and "RESULTADO: PAROU" in txt20
+                and not [q for q in (tmp / "r" / "saida").rglob("*") if q.is_file()],
+                "T53 corte do GAL depois do último resultado liberado nos lotes: para, diz a data a usar e não deixa saída")
+        rc17, txt17 = arrastado(tmp / "o", todos, ["30", "49", "", "", "x", "n"])
+        rc18, txt18 = arrastado(tmp / "p", todos, ["0", "-1", "abc"])
+        rc19, txt19 = arrastado(tmp / "q", [], [])
+        confere(rc17 == 1 and "Encerrado sem gravar nada" in txt17 and not (tmp / "o").exists() and rc18 == 1 and "3 respostas inválidas" in txt18
+                and rc19 == 1 and "Nenhum arquivo recebido" in txt19,
+                "T52 resposta N na confirmação, três respostas inválidas seguidas ou nenhum arquivo: encerra sem gravar nada")
     print(f"\n{len(FALHAS)} falha(s)")
     return 1 if FALHAS else 0
 

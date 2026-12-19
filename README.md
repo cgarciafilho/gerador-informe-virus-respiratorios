@@ -1,8 +1,8 @@
 # Gerador do informe de vírus respiratórios (SIVEP-Gripe + GAL)
 
-**Em construção.** Já roda a parte que lê as exportações e grava os números, as séries e as seis figuras e as tabelas
-auxiliares; o pacote para Windows ainda não existe. Este repositório vai guardar o programa que gera, a cada edição, as
-figuras e as tabelas auxiliares do informe de vírus respiratórios da vigilância epidemiológica da Secretaria da Saúde do
+**Em teste.** Lê as exportações e grava os números, as séries, as seis figuras e as tabelas auxiliares; o pacote para
+Windows é montado por `build_windows_zip.sh` e ainda não foi usado pela equipe. Este repositório guarda o programa que
+gera, a cada edição, as figuras e as tabelas auxiliares do informe de vírus respiratórios da vigilância epidemiológica da Secretaria da Saúde do
 Ceará (SESA-CE). A montagem do documento e a redação do texto continuam com a equipe.
 
 O programa roda no computador de quem faz o informe, lê as exportações como elas saem dos sistemas e grava apenas
@@ -20,11 +20,11 @@ repositório: os testes usam arquivos inventados.
 O programa guarda, na própria pasta, o acumulado do GAL das edições anteriores. O formato de cada arquivo está em
 [docs/ENTRADAS.md](docs/ENTRADAS.md).
 
-## O que sai (previsto para a primeira versão)
+## O que sai
 
-- as seis figuras do informe, em PNG e SVG (já saem);
+- as seis figuras do informe, em PNG e SVG;
 - uma planilha com os números que o texto costuma citar e com a série de cada figura;
-- as tabelas auxiliares (regiões de saúde, áreas descentralizadas, municípios, idade, gravidade, óbitos, sentinela; já saem);
+- as tabelas auxiliares (regiões de saúde, áreas descentralizadas, municípios, idade, gravidade, óbitos, sentinela);
 - um registro da rodada, só com contagens, e a lista do que conferir.
 
 O programa não gera o documento do informe (`.pptx`): entrega as imagens e os números, e a equipe monta e redige no
@@ -40,7 +40,18 @@ arquivo dela. Trocar figuras por cima do documento de uma edição anterior deix
 - **Período:** da mesma semana epidemiológica do ano anterior até a semana da edição; "últimas quatro semanas" são as
   quatro finais.
 
-## Como rodar (parte já pronta)
+## Como rodar no Windows, sem instalar nada
+
+O pacote (`gerador_informe_virus_respiratorios_v<versão>.zip`) leva o Python e as bibliotecas dentro dele. Descompacte
+em uma pasta, selecione os arquivos da rodada e arraste todos juntos para cima de `gerar_informe.bat`. O programa
+reconhece cada arquivo pelo conteúdo (a ordem e os nomes não importam), pergunta o número do informe, a semana
+epidemiológica e as duas datas de corte, mostra o que entendeu e só calcula depois do "S". O passo a passo, as perguntas
+e os motivos de parada estão no `LEIA-ME.txt` do pacote.
+
+Para montar o zip (em Linux, com rede até python.org e PyPI): `./build_windows_zip.sh`. O roteiro confere o sha256 do
+Python embutível, usa versões fixas das bibliotecas e grava em `app/CONTEUDO.txt` o que entrou.
+
+## Como rodar pela linha de comando
 
 Precisa de Python 3.11 ou mais novo e dos pacotes de `requirements.txt`.
 

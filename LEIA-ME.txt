@@ -1,0 +1,117 @@
+GERADOR DO INFORME DE VÍRUS RESPIRATÓRIOS — versão @VERSAO@
+==========================================================
+
+O QUE FAZ
+Lê as exportações do SIVEP-Gripe e do GAL como elas saem dos sistemas e grava, para o informe semanal:
+  - as seis figuras (imagens .png, para colar no documento, e .svg, o desenho que amplia sem perder qualidade);
+  - uma planilha com os números que o texto cita (cada um com numerador, denominador e a regra) e as séries das figuras;
+  - uma planilha de tabelas auxiliares (regiões de saúde, áreas descentralizadas, municípios, idade, gravidade,
+    óbitos, unidades sentinela);
+  - um registro do que foi lido e conferido.
+A montagem do documento e o texto continuam com a equipe.
+
+O QUE NÃO FAZ
+  - Não envia nada pela internet. Não altera os arquivos de entrada.
+  - Não instala nada no computador: o Python e as bibliotecas vêm dentro desta pasta.
+  - Não escreve o informe nem interpreta os números.
+
+COMO INSTALAR (uma vez)
+  1. Descompacte o zip em uma pasta do computador (por exemplo, em Documentos). Não precisa de senha de administrador.
+  2. Pronto. O programa é o arquivo gerar_informe.bat dentro da pasta.
+  Se o Windows mostrar "O Windows protegeu o computador", clique em "Mais informações" e em "Executar assim mesmo".
+  Use sempre a mesma pasta: é nela que o programa guarda os lotes do GAL das semanas anteriores (veja A PASTA TRABALHO).
+
+ARQUIVOS DE CADA RODADA
+  Obrigatórios:
+    - SRAG hospitalizado (SIVEP-Gripe), .dbf: a exportação do ano da semana do informe e a do ano anterior;
+    - GAL, relatório de exames de vírus respiratórios, .csv: o lote ou os lotes novos (cada lote com até 90 dias).
+      Na primeira vez, todos os lotes que cobrem o período do informe (da mesma semana do ano anterior até a semana
+      do informe). Nas seguintes, só os novos: os anteriores ficam guardados.
+  Opcionais, para as tabelas auxiliares:
+    - SRAG hospitalizado de anos anteriores, .dbf (para a tabela de casos por semana de cada ano);
+    - síndrome gripal das unidades sentinela (SIVEP-Gripe), .dbf.
+  A lista das colunas usadas de cada arquivo está em docs\ENTRADAS.md.
+
+COMO USAR
+  1. Baixe os arquivos da rodada. Podem ficar na pasta Downloads.
+  2. Selecione todos (clique no primeiro, segure Ctrl e clique nos outros) e arraste todos juntos para cima do
+     arquivo gerar_informe.bat. A ordem e os nomes não importam: o programa reconhece cada arquivo pelo conteúdo.
+  3. Responda às perguntas (veja PERGUNTAS, abaixo). O programa mostra o que entendeu e os arquivos que reconheceu, e
+     pergunta "Está certo? (S/N)". Com S ele calcula; com N encerra sem gravar nada.
+  4. No fim aparece RESULTADO: OK e a pasta das saídas se abre. Ela fica em
+       trabalho\saida\informe_<número>_<data de hoje>\
+
+PERGUNTAS
+  Número do informe                       só algarismos (exemplo: 30).
+  Semana epidemiológica do informe        a última semana completa que o informe cobre (exemplo: 49). Para uma semana
+                                          antiga, com o ano: 49/2025.
+  Última data de digitação no SIVEP-Gripe fichas digitadas depois dessa data não entram. Enter = hoje.
+  Última data de liberação no GAL         resultados liberados depois dessa data não entram. Enter = a mesma data do
+                                          SIVEP-Gripe. Se os lotes só têm resultado liberado até uma data anterior, o
+                                          programa para e diz que data usar.
+  As duas datas não podem ser anteriores ao último dia da semana do informe.
+
+O QUE SAI (18 arquivos, só contagens)
+  figura_1 a figura_6 (.png e .svg)
+       1  amostras analisadas por semana e positividade de cada vírus (% das amostras analisadas)
+       2  amostras positivas por semana e participação de cada vírus (% das positivas)
+       3  casos de SRAG por semana, por classificação final
+       4  vírus identificados por RT-PCR nos casos de SRAG, por semana
+       5  casos de SRAG das últimas quatro semanas por faixa de idade e sexo
+       6  casos de SRAG das últimas quatro semanas por município de residência, com os dez municípios com mais casos
+     Todo eixo de valor começa no zero. A faixa sombreada no fim das figuras por semana marca as quatro últimas
+     semanas, ainda sujeitas a atraso de digitação e de liberação.
+  numeros_e_series.xlsx        aba "numeros": cada número com numerador, denominador e regra; uma aba por série
+  tabelas_auxiliares.xlsx      uma aba por tabela
+  numeros.json, series.json, tabelas_auxiliares.json   o mesmo conteúdo das planilhas, para outro programa ler
+  registro.txt                 o que foi lido e conferido, só com contagens (é o arquivo a enviar se algo parecer errado)
+  A unidade sentinela aparece pelo nome do município e, quando o município tem mais de uma unidade no arquivo, com
+  letra (A, B, C) na ordem crescente do código da unidade. A letra de uma unidade muda se outra unidade do mesmo
+  município, de código menor, passar a aparecer no arquivo.
+
+REGRAS DE CONTAGEM
+  Caso de SRAG: ficha de SRAG hospitalizado de residente do Ceará, digitada até a data de corte, sem as duplicadas.
+  Regra de duplicidade do Ministério da Saúde: entre as fichas da mesma pessoa, a que tem data de primeiros sintomas
+    a menos de 30 dias da anterior sai. A mesma pessoa é reconhecida primeiro pelo CPF e depois pelo CNS; ficha sem CPF
+    e sem CNS não é comparada com nenhuma outra. O Ministério também compara nome, nome da mãe, nascimento e sexo; este
+    programa não usa o nome da mãe.
+  Semana: a da data dos primeiros sintomas (SRAG) e a da data da coleta (GAL).
+  GAL: conta a requisição, uma vez, de residente do Ceará, com resultado liberado até a data de corte. Requisição
+    que reaparece num lote mais novo é trocada inteira pela versão mais nova.
+  Sentinela: conta a ficha de síndrome gripal; analisada é a que tem resultado de RT-PCR; positiva, a detectável.
+  Internação em UTI, ventilação e óbito são calculados sobre todos os casos, com e sem o campo preenchido: são um piso.
+  As três janelas de quatro semanas das tabelas auxiliares (as últimas quatro, as quatro anteriores e as mesmas do
+    ano anterior) são contadas com o mesmo atraso de digitação, para poderem ser comparadas.
+  A regra de cada número está escrita ao lado dele na planilha.
+
+DADOS DE PACIENTES
+  As saídas só têm contagens. Depois de gravar, o programa abre as próprias saídas e procura qualquer sequência de 8
+  ou mais dígitos e qualquer CPF, CNS, número de ficha, número de requisição, código de unidade sentinela ou nome de
+  paciente (com três palavras ou mais) que ele tenha lido naquela rodada. Se achar, apaga as saídas, para e diz o tipo
+  e a quantidade, nunca o valor.
+
+A PASTA TRABALHO
+  trabalho\acumulado\gal\   cópias dos lotes do GAL como vieram, COM DADOS DE PACIENTES. O programa precisa delas para
+                            juntar os lotes das semanas seguintes. Não compartilhe essa pasta nem a copie para fora do
+                            computador da equipe. Lote já guardado, arrastado de novo, não entra duas vezes.
+  trabalho\saida\           as saídas de cada rodada, só contagens.
+  Rodar duas vezes no mesmo dia, para o mesmo informe, regrava as saídas daquele dia.
+
+SE O PROGRAMA PARAR
+  Aparece uma linha começando com PAROU, dizendo o motivo, e nenhuma saída fica gravada. Motivos comuns:
+    - arquivo que não é do SIVEP-Gripe nem do GAL entre os arrastados (ele diz o nome);
+    - falta a exportação de SRAG de um dos dois anos;
+    - falta uma coluna que o programa usa (ele diz qual): a exportação veio com outro modelo;
+    - três dias seguidos ou mais sem coleta no período dos lotes do GAL: falta um lote;
+    - data de corte do GAL depois do último resultado liberado nos lotes (ele diz que data usar);
+    - código fora do dicionário num campo de resultado (ele diz a coluna e quantos, nunca o valor).
+  Se a mensagem não bastar, envie o texto da tela (ele não tem dado de paciente) a quem mantém o programa.
+
+O QUE VEM NA PASTA
+  gerar_informe.bat   o programa (arraste os arquivos para cima dele)
+  app\                o código, as tabelas (municípios e regiões de saúde, malha municipal do IBGE, população) e a fonte
+                      das figuras
+  python\             Python @PYVER@ (python.org) e as bibliotecas @LIBS@
+  docs\, referencias\ colunas usadas; licença e citação dos scripts do Ministério da Saúde consultados
+  LICENSE             licença deste programa (MIT)
+  app\CONTEUDO.txt    lista do que entrou no pacote, com a soma de conferência de cada arquivo
