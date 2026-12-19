@@ -52,6 +52,11 @@ com numerador, denominador e a regra de cada um, e uma aba por série) e `regist
 A pasta `trabalho/acumulado/` guarda cópias das exportações do GAL como vieram, com dados de pacientes, para juntar aos
 lotes das edições seguintes. Ela fica no computador de quem roda e não se compartilha; o `.gitignore` a deixa fora.
 
+Depois de gravar, o programa abre as próprias saídas e procura qualquer sequência de 8 ou mais dígitos e qualquer CPF,
+CNS, número de ficha, número de requisição ou nome de paciente (com três palavras ou mais) que ele tenha lido naquela
+rodada. Se achar, apaga as saídas, para e diz o tipo e a quantidade, nunca o valor. O `registro.txt` diz quantos códigos
+e nomes foram procurados. Nome de uma ou duas palavras, nome da mãe e endereço não são comparados.
+
 O programa para, sem gravar saída, quando falta uma coluna que ele usa (e diz qual), quando há três dias seguidos ou mais
 sem coleta no período dos lotes (lote faltando), quando uma exportação nova apagaria resultado de vírus já guardado e
 quando a data de corte é anterior ao fim da semana do informe.
@@ -62,7 +67,9 @@ quando a data de corte é anterior ao fim da semana do informe.
 
 Os testes criam exportações inventadas (nenhuma pessoa real) com casos plantados: segunda ficha da mesma pessoa em menos
 de 30 dias, residente de outro estado, ficha digitada depois do corte, requisição com duas linhas, a mesma linha em dois
-lotes, exames da semana 53, lote repetido, lote faltando e coluna faltando.
+lotes, exames da semana 53, lote repetido, lote faltando e coluna faltando. Testam também a conferência das saídas: um número
+longo, um CPF, uma requisição e um nome dos arquivos inventados são postos de propósito numa cópia das saídas e têm de
+ser achados, e uma rodada em que a planilha recebe um CPF tem de parar sem deixar saída.
 
 ## Licença
 
