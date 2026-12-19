@@ -7,6 +7,11 @@ em palavras) e as séries semanais de cada figura. Nada aqui lê ou grava arquiv
 Regras: SRAG de residentes no Ceará, pela semana dos primeiros sintomas, sem a segunda ficha da mesma pessoa em menos de
 30 dias, digitadas até o corte; GAL por requisição, residentes no Ceará, semana da coleta, liberado até o corte; vírus na
 SRAG = casos com o vírus por RT-PCR sobre os casos com algum vírus na ficha.
+
+Duas regras vêm dos scripts de SRAG da CGCOVID, do Ministério da Saúde (https://gitlab.com/cgcovid/dados-publicos, pasta
+"Scripts/Srag Nacional", licença MIT; citação e licença em referencias/), reescritas em Python, sem cópia de código:
+a de fichas duplicadas (dedup, drop_duplicates_ms) e a dos campos que identificam cada vírus (agents). As diferenças em
+relação ao Ministério estão no LEIA-ME, em "Fontes e referências".
 """
 import csv
 from pathlib import Path
@@ -83,7 +88,11 @@ def epi_week(dt: pd.Series) -> tuple[pd.Series, pd.Series]:
 
 
 def dedup(d: pd.DataFrame, key: str) -> pd.Series:
-    """Rows to drop by the MS rule within groups of (key, pessoa_id_nns); rows without key are never dropped."""
+    """Rows to drop by the MS rule within groups of (key, pessoa_id_nns); rows without key are never dropped.
+
+    Source of the rule: Ministério da Saúde, CGCOVID, "Scripts/Srag Nacional/README.txt", "Etapa 1: limpeza de duplicidade"
+    (a record less than 30 days after the previous one of the same person is dropped; first by CPF, then by CNS). Here the
+    group does not include the mother's name, and "most complete" counts only the columns this program reads."""
     g = d[d[key].notna()].sort_values([key, "pessoa_id_nns", "_dt", "_filled"], ascending=[True, True, True, False],
                                       na_position="last")
     prev = g.groupby([key, "pessoa_id_nns"], dropna=False)["_dt"].shift()
@@ -154,7 +163,12 @@ def _eq(d: pd.DataFrame, col: str, values: set[str]) -> pd.Series:
 
 
 def agents(d: pd.DataFrame) -> pd.DataFrame:
-    """One boolean column per MS agent group (10 groups: outros split in para, boca, outro for the co-detection count)."""
+    """One boolean column per MS agent group (10 groups: outros split in para, boca, outro for the co-detection count).
+
+    Source of the conditions: Ministério da Saúde, CGCOVID, "Scripts/Srag Nacional/Script 1. LimpezaClassificao.R"
+    (covid_caso, influenza_*_caso, vsr_caso, adenovirus_caso, rinovirus_caso, metapneumo_caso, parainfluenza_caso,
+    bocavirus_caso, outros_virus_caso), rewritten in Python. Here influenza A and B are counted by virus, not by subtype
+    or lineage."""
     one = lambda *cols: pd.concat([_eq(d, c, {"1"}) for c in cols], axis=1).any(axis=1)
     return pd.DataFrame({
         "covid": one("PCR_SARS2", "AN_SARS2") | _eq(d, "CLASSI_FIN", {"5"}),

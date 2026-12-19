@@ -93,7 +93,52 @@ longo, um CPF, uma requisição e um nome dos arquivos inventados são postos de
 ser achados, e uma rodada em que a planilha recebe um CPF tem de parar sem deixar saída. Nas figuras, conferem que cada barra começa
 no zero, que os valores desenhados somam os totais da tabela e que duas rodadas iguais dão a mesma imagem.
 
+## Fontes e referências
+
+### Regras tiradas dos scripts do Ministério da Saúde
+
+Duas regras deste programa vêm dos scripts de SRAG da CGCOVID, do Ministério da Saúde. Nenhuma linha do código em R foi
+copiada: o programa é em Python e as regras foram reescritas. Os autores pedem a citação abaixo, e a licença deles (MIT)
+e o arquivo de citação estão, como publicados, na pasta `referencias/`.
+
+> Osowski, G. V., de Carvalho, M., Filho, A. P. da S., Gomes, M. F. C. da C., CGCOVID/DEDT/SVSA/MS. (2025). Script em R
+> para análise descritiva dos dados de SRAG: Informe Epidemiológico Semanal. Ministério da Saúde, Brasil. Disponível em:
+> https://gitlab.com/cgcovid/dados-publicos (pasta `Scripts/Srag Nacional`).
+
+Lidos em 29/09/2026 e conferidos de novo em 19/12/2026 (o `README.txt`, o `Script 1. LimpezaClassificao.R` e o
+`CITATION.md` não tinham mudado; último commit do repositório nessa data: `846abd84`, de 15/12/2026).
+
+| Regra | De onde vem | Onde está aqui | O que é diferente |
+|---|---|---|---|
+| Fichas duplicadas de SRAG: dentro do grupo da mesma pessoa, a ficha com primeiros sintomas a menos de 30 dias da anterior sai; primeiro por CPF, depois por CNS; ficha sem CPF e sem CNS não é comparada | `README.txt`, "Etapa 1: limpeza de duplicidade" | `dedup` e `drop_duplicates_ms`, em `app/nucleo/calculo.py` | O Ministério agrupa por identificador, nome, nome da mãe, nascimento e sexo; aqui o nome da mãe não entra. Entre fichas com a mesma data, fica a de mais campos preenchidos, contados só nas colunas que o programa lê |
+| Campos da ficha que dizem que um vírus foi identificado (por exemplo, covid-19: `PCR_SARS2` = 1, `AN_SARS2` = 1 ou `CLASSI_FIN` = 5) | `Script 1. LimpezaClassificao.R`, variáveis `covid_caso`, `influenza_*_caso`, `vsr_caso`, `adenovirus_caso`, `rinovirus_caso`, `metapneumo_caso`, `parainfluenza_caso`, `bocavirus_caso` e `outros_virus_caso` | `agents`, em `app/nucleo/calculo.py`; define os "casos de SRAG com algum vírus", denominador do percentual de cada vírus na planilha de números | Influenza A e B contadas por vírus, sem separar subtipo e linhagem; parainfluenza, bocavírus e outros vírus num grupo só |
+
+Não vêm de lá: o filtro de sinais e sintomas do Script 1 (este programa conta toda ficha de SRAG hospitalizado, sem esse
+filtro), os gráficos, as séries históricas e os limiares.
+
+### Documentação usada
+
+| Documento | Para quê | Versão e acesso |
+|---|---|---|
+| Dicionário de dados e ficha do SIVEP-Gripe, SRAG hospitalizado (Ministério da Saúde, openDataSUS, https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/SRAG/) | Nomes e códigos dos campos lidos (`CLASSI_FIN`, `PCR_*`, `AN_*`, `TP_FLU_PCR`, `TP_IDADE`, `DT_SIN_PRI`, `DT_DIGITA`, `SG_UF`, `CO_MUN_RES`, `CS_SEXO`) | Documento de 25/05/2023; acesso em 29/09/2026 |
+| Exportação "relatório de epidemiologia por exame" do GAL | Nomes das 68 colunas, lidos da própria exportação (`tests/colunas_gal_68.txt`). Os manuais do GAL consultados (DATASUS, v1.0.7, 2009; GO, v2.4.1, 2013) não trazem dicionário da exportação | Exportação de 16/12/2026 |
+| Informe nº 25/2026 da SESA-CE, "Cenário epidemiológico dos vírus respiratórios", p. 5, Figura 4 (https://www.ce.gov.br/saude/wp-content/uploads/sites/64/2020/02/INFORME-No25_2026-Cenario-epidemiologico-dos-virus-respiratorios-2026.pdf) | Faixas de idade da Figura 5 | 11/09/2026 |
+| Informes semanais de vírus respiratórios da SESA-CE, 2024 a 2026 | Modelo das seis figuras | Até o nº 30/2026 |
+| Lista de Superintendências Regionais e Áreas Descentralizadas de Saúde da SESA-CE (184 municípios, 22 ADS, 5 SR) | `app/tabelas/regioes_saude_ce.csv` | Documento de 2022 |
+| Malha municipal do IBGE, API de malhas v3 (https://servicodados.ibge.gov.br/api/v3/malhas/estados/23?formato=application/json&qualidade=intermediaria&intrarregiao=municipio) | Contornos do mapa da Figura 6 (`app/tabelas/malha_ce_municipios_topo.json`), lidos sem biblioteca externa | Baixada em 01/10/2026; a API não informa o ano de referência |
+| Guia de vigilância integrada da covid-19, influenza e outros vírus respiratórios de importância em saúde pública (Ministério da Saúde, 1ª ed., 2024) | Consultado para as definições de SRAG e de duplicidade; nenhuma regra do programa é copiada dele | Acesso em 29/09/2026 |
+
+A semana epidemiológica vai de domingo a sábado e pertence ao ano em que cai a sua quarta-feira. O cálculo foi conferido,
+no desenvolvimento, contra o campo `SEM_PRI` das exportações do SIVEP-Gripe.
+
+### Programas e arquivos de terceiros
+
+| O quê | Uso | Licença |
+|---|---|---|
+| Python 3 e as bibliotecas pandas 3.0.6, dbfread 2.0.7 e openpyxl 3.1.5 | Leitura das exportações e planilha de saída | pandas: BSD de 3 cláusulas; dbfread e openpyxl: MIT |
+| resvg-py 0.5.0 (https://github.com/baseplate-admin/resvg-py) | Transforma o desenho (SVG) em imagem (PNG) | MIT |
+| Fonte Liberation Sans 2.1, Regular e Bold (https://github.com/liberationfonts) | Letras das figuras; vai em `app/fontes/` | SIL Open Font License 1.1 (`app/fontes/LICENCA-Liberation.txt`) |
+
 ## Licença
 
-MIT (arquivo `LICENSE`). A fonte Liberation Sans, em `app/fontes/`, tem licença própria (SIL Open Font License 1.1,
-`app/fontes/LICENCA-Liberation.txt`). A malha municipal em `app/tabelas/` é do IBGE (API de malhas).
+MIT (arquivo `LICENSE`). O que é de terceiros, com a licença de cada um, está em "Fontes e referências", acima.

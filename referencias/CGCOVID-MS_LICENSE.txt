@@ -1,0 +1,18 @@
+Licença MIT
+
+Copyright (c) 2025
+Autores: Germana Vizzotto Osowski, Mariana de Carvalho, Aluísio Pereira da Silva Filho, Marcelo Ferreira da Costa Gomes
+Coordenação responsável: Coordernação-Geral de Vigilância da Covid-19, Influenza e Outros Vírus Respiratórios - CGCOVID
+Departamento: Departamento de Doenças Transmissíveis - DEDT
+Scretaria: A Secretaria de Vigilância em Saúde e Ambiente - SVSA
+Ministério da Saúde
+
+Descrição:
+Script em R para análise descritiva dos dados de Síndrome Respiratória Aguda Grave (SRAG), destinado à elaboração do Informe Epidemiológico Semanal.
+
+É concedida permissão, gratuitamente, a qualquer pessoa que obtenha uma cópia deste script e arquivos de documentação associados (o "Script"), para lidar com o Script sem restrições, incluindo, sem limitação, os direitos de usar, copiar, modificar, mesclar, publicar, distribuir, sublicenciar e/ou vender cópias do Script, e permitir às pessoas a quem o Script é fornecido que o façam, sujeito às seguintes condições:
+
+O aviso de copyright acima e este aviso de permissão deverão ser incluídos em todas as cópias ou partes substanciais do Script.
+
+O SCRIPT É FORNECIDO "NO ESTADO EM QUE SE ENCONTRA", SEM GARANTIAS DE QUALQUER TIPO, EXPRESSAS OU IMPLÍCITAS, INCLUINDO, MAS NÃO SE LIMITANDO ÀS GARANTIAS DE COMERCIALIZAÇÃO, ADEQUAÇÃO A UM DETERMINADO FIM E NÃO VIOLAÇÃO.
+EM NENHUM CASO OS AUTORES OU TITULARES DE DIREITOS AUTORAIS PODERÃO SER RESPONSABILIZADOS POR QUALQUER REIVINDICAÇÃO, DANOS OU OUTRAS RESPONSABILIDADES, SEJA EM UMA AÇÃO CONTRATUAL, ILÍCITO CIVIL OU OUTRA, DECORRENTE DE, OU RELACIONADA AO SCRIPT OU AO USO OU OUTRAS INTERAÇÕES COM O SCRIPT.
