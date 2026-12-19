@@ -1,7 +1,7 @@
 # Gerador do informe de vírus respiratórios (SIVEP-Gripe + GAL)
 
 **Em construção.** Já roda a parte que lê as exportações e grava os números, as séries e as seis figuras; as tabelas
-auxiliares, o `.pptx` e o pacote para Windows ainda não existem. Este repositório vai guardar o programa que gera, a cada edição, as
+auxiliares e o pacote para Windows ainda não existem. Este repositório vai guardar o programa que gera, a cada edição, as
 figuras e as tabelas auxiliares do informe de vírus respiratórios da vigilância epidemiológica da Secretaria da Saúde do
 Ceará (SESA-CE). A montagem do documento e a redação do texto continuam com a equipe.
 
@@ -22,11 +22,13 @@ O programa guarda, na própria pasta, o acumulado do GAL das edições anteriore
 
 ## O que sai (previsto para a primeira versão)
 
-- as seis figuras do informe, em PNG (já saem);
+- as seis figuras do informe, em PNG e SVG (já saem);
 - uma planilha com os números que o texto costuma citar e com a série de cada figura;
 - as tabelas auxiliares (regiões de saúde, áreas descentralizadas, municípios);
-- um `.pptx` com as figuras no lugar e as caixas de texto vazias;
 - um registro da rodada, só com contagens, e a lista do que conferir.
+
+O programa não gera o documento do informe (`.pptx`): entrega as imagens e os números, e a equipe monta e redige no
+arquivo dela. Trocar figuras por cima do documento de uma edição anterior deixaria texto antigo ao lado de figura nova.
 
 ## Regra de contagem
 
