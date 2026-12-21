@@ -208,7 +208,8 @@ COR_CLASSE = {k: c for k, _, c in figuras.CLASSE}
 COR_VIRUS = {k: c for k, _, c in figuras.SRAG_VIRUS}
 
 
-def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: dict[int, bytes] | None = None) -> None:
+def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: dict[int, bytes] | None = None,
+           regioes_png: dict[str, dict[int, bytes]] | None = None) -> None:
     S, T = series, aux["tabelas"]
     weeks, last4 = [int(w) for w in S["weeks"]], [int(w) for w in S["last4"]]
     periodo, quatro = f"{se(weeks[0])} a {se(weeks[-1])}", f"{se(last4[0])} a {se(last4[-1])}"
@@ -216,6 +217,12 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: d
     obitos = {int(k): v for k, v in T["obitos"].items()}
     cinza_de = lambda ws_: {i for i, w in enumerate(ws_) if w in last4}
     figuras_png = figuras_png or {}
+    TIT = {1: f"GAL: amostras analisadas e positividade por semana de coleta, {periodo}",
+           2: f"GAL: vírus entre as amostras positivas, por semana de coleta, {periodo}",
+           3: f"Casos de SRAG por semana de início dos sintomas e classificação final, {periodo}",
+           4: f"Casos de SRAG com vírus identificado por RT-PCR, por semana de início dos sintomas, {periodo}",
+           5: f"Casos de SRAG por faixa etária e sexo, {quatro}",
+           6: f"Casos de SRAG por município de residência, {quatro}"}
 
     wb = Workbook()
     wb.remove(wb.active)
@@ -243,7 +250,7 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: d
 
     # ================================================================ 1. Vigilância laboratorial (GAL)
     secao[0] = "1. Vigilância laboratorial (GAL)"
-    a = aba("Fig 1 GAL positividade", f"GAL: amostras analisadas e positividade por semana de coleta, {periodo}",
+    a = aba("Fig 1 GAL positividade", TIT[1],
             "Residentes no Ceará. Positividade = amostras com o vírus ÷ amostras analisadas na semana.", "figura_1")
     figura(a, 1)
     linhas = [[se(w), gal[w]["amostras"], *_n_pct(gal[w]["positivas"], gal[w]["amostras"])]
@@ -254,7 +261,7 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: d
              ["@", INT] + [INT, PCT] * nv, pct=[4 + 2 * j for j in range(nv)], cinza=cinza_de(weeks), total=True)
     a.fechar()
 
-    a = aba("Fig 2 GAL entre positivas", f"GAL: vírus entre as amostras positivas, por semana de coleta, {periodo}",
+    a = aba("Fig 2 GAL entre positivas", TIT[2],
             "Residentes no Ceará. % = amostras com o vírus ÷ amostras positivas na semana (uma amostra pode ter mais de um vírus).", "figura_2")
     figura(a, 2)
     linhas = [[se(w), gal[w]["positivas"]] + sum((_n_pct(gal[w][k], gal[w]["positivas"]) for k, _ in VIRUS_GAL), []) for w in weeks]
@@ -271,7 +278,7 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: d
 
     # ================================================================ 2. SRAG
     secao[0] = "2. Síndrome respiratória aguda grave (SRAG)"
-    a = aba("Fig 3 SRAG classificação", f"Casos de SRAG por semana de início dos sintomas e classificação final, {periodo}",
+    a = aba("Fig 3 SRAG classificação", TIT[3],
             "Residentes no Ceará. % = parte dos casos da semana.", "figura_3")
     figura(a, 3)
     linhas = []
@@ -294,7 +301,7 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: d
              ["@", INT, PCT], pct=[3], total=True)
     a.fechar()
 
-    a = aba("Fig 4 SRAG vírus", f"Casos de SRAG com vírus identificado por RT-PCR, por semana de início dos sintomas, {periodo}",
+    a = aba("Fig 4 SRAG vírus", TIT[4],
             "Residentes no Ceará. Só número: um caso pode ter mais de um vírus, e a série não traz quantos casos da semana tiveram algum vírus. "
             "A % entre os casos com algum vírus está na aba \"SRAG vírus 4 sem\" e em \"Números do texto\".", "figura_4")
     figura(a, 4)
@@ -313,7 +320,7 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: d
     a.fechar()
 
     n4 = numeros["srag4.casos"]["valor"]
-    a = aba("Fig 5 Idade e sexo", f"Casos de SRAG por faixa etária e sexo, {quatro}",
+    a = aba("Fig 5 Idade e sexo", TIT[5],
             f"Residentes no Ceará. % = parte dos {n4} casos das quatro semanas.", "figura_5")
     figura(a, 5)
     linhas = []
@@ -328,7 +335,7 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: d
     a.fechar()
 
     mun4 = sorted((m for m in T["municipios"] if m["casos4"]), key=lambda m: (-m["casos4"], m["nome"]))
-    a = aba("Fig 6 Municípios 4 sem", f"Casos de SRAG por município de residência, {quatro}",
+    a = aba("Fig 6 Municípios 4 sem", TIT[6],
             f"Só municípios com caso, do maior para o menor. % = parte dos {n4} casos das quatro semanas.", "figura_6")
     figura(a, 6)
     linhas = [[m["nome"], m["ads"], m["sr"], *_n_pct(m["casos4"], n4)] for m in mun4]
@@ -472,6 +479,20 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: d
             for c in row:
                 c.alignment = Alignment(wrap_text=True, vertical="top")
     a.fechar()
+
+    # ================================================================ figuras por região de saúde (só as figuras; usuário, 21/12)
+    if regioes_png:
+        secao[0] = ("6" if T["sentinela"] else "5") + ". Figuras por região de saúde"
+        for r, imgs in regioes_png.items():
+            a = aba(f"Região {r}", f"Região de saúde {r}: as seis figuras do informe",
+                    f"Residentes nos municípios da região. Mesmas regras das figuras do estado, com eixo próprio a partir do zero. "
+                    f"Os arquivos estão em figuras\\{r}.", f"figuras\\{r}")
+            for n in range(1, 7):
+                a.nota(f"Figura {n}. {TIT[n]}", True)
+                a.linha += 1
+                figura_ = imgs[n]
+                _imagem(a, figura_, round(struct.unpack(">I", figura_[16:20])[0] / imagem.ZOOM * 0.9))
+            a.fechar()
 
     # ================================================================ sumário (primeira aba), por seção
     ws = wb.create_sheet(SUM, 0)

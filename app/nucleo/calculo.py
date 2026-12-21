@@ -268,10 +268,13 @@ def week_list(ano: int, se: int) -> list[int]:
     return [int(a) * 100 + int(b) for a, b in zip(y, s)]
 
 
-def gal_weekly(t: pd.DataFrame, weeks: list[int]) -> pd.DataFrame:
+def gal_weekly(t: pd.DataFrame, weeks: list[int], vazia: bool = False) -> pd.DataFrame:
+    """vazia=True (região de saúde): semana sem amostra vale 0; no estado a rodada para."""
     t = t[t["a_qualquer"].eq(1) & t["wk"].isin(weeks)]
     g = pd.DataFrame({"wk": t["wk"], "amostras": 1, "positivas": t["p_qualquer"], **{v: t[f"p_{v}"] for v in VIRUSES}})
     g = g.groupby("wk").sum().reindex(weeks)
+    if vazia:
+        g = g.fillna(0)
     if g["amostras"].isna().any():
         raise Parou(f"GAL: semana sem nenhuma amostra: {list(g.index[g['amostras'].isna()])}")
     return g.astype(int)
@@ -344,13 +347,68 @@ def srag_table(srag: pd.DataFrame, ate: pd.Timestamp, weeks: list[int]) -> pd.Da
     return x
 
 
-def compute(srag: pd.DataFrame, gal: pd.DataFrame, a) -> tuple[Numbers, dict]:
-    """a: numero, ano, se, ate (corte do SIVEP), ate_gal (corte do GAL), sivep (nomes dos arquivos), regra."""
+def figure_series(x: pd.DataFrame, w: pd.DataFrame, weeks: list[int], last4: list[int], name: dict[str, str]) -> dict:
+    """The series the six figures are drawn from, for the state or for one health region (same rule, x and w already filtered)."""
+    f = x[x["wk"].isin(last4)]
+    known = f["mun"].value_counts()
+    order = sorted(known.items(), key=lambda kv: (-kv[1], name[kv[0]]))
+    return dict(
+        gal={int(k): {c: int(v) for c, v in r.items()} for k, r in w.iterrows()},
+        classe={wk: {c: int((x["wk"].eq(wk) & x["classe"].eq(c)).sum()) for c in CLS} for wk in weeks},
+        virus={wk: {v: int((x["wk"].eq(wk) & x["com_virus"] & x[f"v_{v}"]).sum()) for v in SRAG_V} for wk in weeks},
+        idade={b: {s: int((f["faixa"].eq(b) & f["sexo"].eq(s)).sum()) for s in "FM"} for b in INFORME_BANDS},
+        idade_fora=int((f["faixa"].eq("ign") | ~f["sexo"].isin(["F", "M"])).sum()),
+        mun={c: int(n) for c, n in known.items()}, top10=[c for c, _ in order[:10]], nomes={c: name[c] for c in known.index})
+
+
+def regions_series(tab: dict, S: dict) -> dict[str, dict]:
+    """{health region: series for its six figures}, residents of the region's municipalities; tab = tables kept by compute()."""
+    reg = regions()
+    sr_of, name = dict(zip(reg["cod_mun_res"], reg["sr"])), dict(zip(reg["cod_mun_res"], reg["municipio"]))
+    x, g = tab["x"], tab["gal"]
+    xs, gs = x["mun"].map(sr_of), g["cod_mun"].map(sr_of)
+    if xs.isna().any() or gs.isna().any():
+        raise Parou("regiões de saúde: ficha ou amostra com município fora da lista")
+    out = {}
+    for r in sorted(reg["sr"].unique()):
+        w = gal_weekly(g[gs.eq(r)], S["weeks"], vazia=True)
+        out[r] = dict(regiao=r, weeks=S["weeks"], last4=S["last4"], municipios=sorted(c for c, s in sr_of.items() if s == r),
+                      **figure_series(x[xs.eq(r)], w, S["weeks"], S["last4"], name))
+    check_regions(S, out)
+    return out
+
+
+def check_regions(S: dict, R: dict) -> None:
+    """The five regions must add up to the state in every series of the figures; otherwise the run stops."""
+    ints = lambda d: {int(k): v for k, v in d.items()}
+    bad = []
+    for key in ("gal", "classe", "virus", "idade"):
+        st = ints(S[key]) if key != "idade" else S[key]
+        for row, cols in st.items():
+            for c, v in cols.items():
+                tot = sum((ints(r[key]) if key != "idade" else r[key])[row][c] for r in R.values())
+                if tot != v:
+                    bad.append(f"{key} {row} {c}")
+    if sum(r["idade_fora"] for r in R.values()) != S["idade_fora"]:
+        bad.append("idade_fora")
+    mun = {}
+    for r in R.values():
+        mun.update(r["mun"])
+    if mun != S["mun"]:
+        bad.append("municípios")
+    if bad:
+        raise Parou(f"a soma das regiões de saúde não dá o estado em {len(bad)} valor(es) das figuras (primeiro: {bad[0]}); avise quem mantém o programa")
+
+
+def compute(srag: pd.DataFrame, gal: pd.DataFrame, a, tab: dict | None = None) -> tuple[Numbers, dict]:
+    """a: numero, ano, se, ate (corte do SIVEP), ate_gal (corte do GAL), sivep (nomes dos arquivos), regra.
+    tab: when given, receives the case and sample tables (x, gal) for the regions' figures."""
     ate, ate_gal, weeks, reg = pd.Timestamp(a.ate), pd.Timestamp(a.ate_gal), week_list(a.ano, a.se), regions()
     last4 = weeks[-4:]
     per, four = f"SE {weeks[0] % 100} de {weeks[0] // 100} a SE {a.se} de {a.ano}", f"SE {last4[0] % 100} de {last4[0] // 100} a SE {last4[-1] % 100} de {last4[-1] // 100}"
     N = Numbers()
-    w = gal_weekly(gal_table(gal, ate_gal), weeks)
+    gt = gal_table(gal, ate_gal)
+    w = gal_weekly(gt, weeks)
     t = w.sum()
     samp = f"requisições com Estado de Residência = CE, Data da Liberação até {a.ate_gal}, semana de Data da Coleta de {per}, com Detectável ou Não Detectável em pelo menos um dos sete vírus"
     pos = samp.replace("com Detectável ou Não Detectável", "com Detectável")
@@ -393,13 +451,11 @@ def compute(srag: pd.DataFrame, gal: pd.DataFrame, a) -> tuple[Numbers, dict]:
     N.count("srag4.municipios", len(known), "E1", f"municípios com caso de SRAG, {four}", "valores distintos de CO_MUN_RES entre: " + b4)
     N.count("srag4.regioes", len({sr[c] for c in known.index}), "E1", f"regiões de saúde com caso de SRAG, {four}", "regiões de saúde distintas dos CO_MUN_RES entre: " + b4)
 
-    series = dict(
-        numero=a.numero, ano=a.ano, se=a.se, ate=a.ate, ate_gal=a.ate_gal, regra=a.regra, weeks=weeks, last4=last4, sivep=a.sivep,
-        gal={int(k): {c: int(v) for c, v in r.items()} for k, r in w.iterrows()},
-        classe={wk: {c: int((x["wk"].eq(wk) & x["classe"].eq(c)).sum()) for c in CLS} for wk in weeks},
-        virus={wk: {v: int((x["wk"].eq(wk) & x["com_virus"] & x[f"v_{v}"]).sum()) for v in SRAG_V} for wk in weeks},
-        idade={b: {s: int((f["faixa"].eq(b) & f["sexo"].eq(s)).sum()) for s in "FM"} for b in INFORME_BANDS},
-        idade_fora=int((f["faixa"].eq("ign") | ~f["sexo"].isin(["F", "M"])).sum()),
-        mun={c: int(n) for c, n in known.items()}, top10=[c for c, _ in order[:10]], nomes={c: name[c] for c in known.index},
-        regioes_total=int(reg["sr"].nunique()), municipios_total=len(reg))
+    fs = figure_series(x, w, weeks, last4, name)
+    if fs["top10"] != [c for c, _ in order[:10]] or fs["mun"] != {c: int(n) for c, n in known.items()}:
+        raise Parou("figuras: municípios das figuras diferentes dos números; avise quem mantém o programa")
+    series = dict(numero=a.numero, ano=a.ano, se=a.se, ate=a.ate, ate_gal=a.ate_gal, regra=a.regra, weeks=weeks, last4=last4, sivep=a.sivep,
+                  **fs, regioes_total=int(reg["sr"].nunique()), municipios_total=len(reg))
+    if tab is not None:
+        tab.update(x=x, gal=gt)
     return N, series

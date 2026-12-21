@@ -22,7 +22,7 @@ O programa guarda, na própria pasta, o acumulado do GAL das edições anteriore
 
 ## O que sai
 
-- as seis figuras do informe, em PNG e SVG;
+- as seis figuras do informe, em PNG e SVG, do estado e de cada uma das 5 regiões de saúde, cada conjunto na sua pasta;
 - uma planilha para quem redige (`tabelas_do_informe.xlsx`): sumário com links, uma aba por figura, resumo das quatro
   últimas semanas e as tabelas auxiliares (regiões de saúde, áreas descentralizadas, municípios, idade, gravidade, óbitos,
   sentinela), com número e % lado a lado;
@@ -66,8 +66,10 @@ As duas últimas opções são para as tabelas auxiliares e podem faltar (o regi
 em `trabalho/saida/informe_<número>_<data>/`:
 
 - `numeros.json` e `series.json` (números do texto, com numerador, denominador e regra, e as séries das figuras);
-- `figura_1` a `figura_6`, cada uma em `.png` (para colar no documento) e em `.svg` (o desenho, que amplia sem perder
-  qualidade);
+- `figuras/Ceará/figura_1` a `figura_6`, cada uma em `.png` (para colar no documento) e em `.svg` (o desenho, que amplia
+  sem perder qualidade), e as mesmas seis em `figuras/<região>/` para cada região de saúde, só com os residentes nos
+  municípios dela (eixo próprio, a partir do zero; a soma das regiões é conferida com o estado em toda rodada);
+- `series_regioes.json` (as séries das figuras de cada região);
 - `tabelas_auxiliares.json` (as tabelas auxiliares, para programa ler);
 - `tabelas_do_informe.xlsx`, feita só a partir desses três `.json`: sumário com links (e "voltar ao sumário" em cada aba),
   nomes por extenso, número e % lado a lado com o denominador no subtítulo, as quatro últimas semanas em cinza, total em
@@ -108,6 +110,7 @@ Abas da planilha `tabelas_do_informe.xlsx`, na ordem do informe (o sumário as a
 | | Óbitos por semana, Óbitos 4 sem, Óbitos por idade | óbitos por SRAG pela semana do óbito; as quatro últimas semanas com gráfico |
 | 4. Sentinela | Sentinela por semana, por unidade | fichas de síndrome gripal das unidades sentinela no ano (formato provisório; só com `--sentinela`) |
 | Consulta | Números do texto, Municípios, Como foi calculado | números do texto com numerador e denominador; os 184 municípios; a regra de cada número |
+| 5 ou 6. Figuras por região | Região Cariri, Fortaleza, Litoral Leste, Norte, Sertão Central | as seis figuras da região, uma embaixo da outra |
 
 Os gráficos e as figuras entram na planilha como imagem, desenhados pelo próprio programa (as figuras são os mesmos `figura_N.png`).
 

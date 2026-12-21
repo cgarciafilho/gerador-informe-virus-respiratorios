@@ -22,8 +22,22 @@ import pandas as pd
 
 from . import leitura as dc
 
-FIGURAS = tuple(f"figura_{n}.{ext}" for n in range(1, 7) for ext in ("png", "svg"))
-PREVISTOS = tuple(sorted(("numeros.json", "registro.txt", "series.json", "tabelas_auxiliares.json", "tabelas_do_informe.xlsx") + FIGURAS))
+ESTADO = "Ceará"
+
+
+def _areas() -> tuple[str, ...]:
+    """Pastas das figuras: o estado e as regiões de saúde da lista do programa."""
+    import csv
+    with (Path(__file__).resolve().parent.parent / "tabelas" / "regioes_saude_ce.csv").open(encoding="utf-8", newline="") as fh:
+        return (ESTADO,) + tuple(sorted({r["sr"] for r in csv.DictReader(fh)}))
+
+
+AREAS = _areas()
+FIGURAS_DE = {a: tuple(f"figuras/{a}/figura_{n}.{ext}" for n in range(1, 7) for ext in ("png", "svg")) for a in AREAS}
+FIGURAS = FIGURAS_DE[ESTADO]                                 # as do estado
+PREVISTOS = tuple(sorted(("numeros.json", "registro.txt", "series.json", "series_regioes.json", "tabelas_auxiliares.json", "tabelas_do_informe.xlsx")
+                         + sum(FIGURAS_DE.values(), ())))
+PASTAS = tuple(sorted({"figuras"} | {f"figuras/{a}" for a in AREAS}))
 # atributos de desenho do SVG (coordenadas): entram na busca de número longo e de nome, não na busca "com pontuação no meio"
 _GEOMETRIA = {"d", "points", "transform", "viewBox"}
 MIN_DIGITOS = 8
@@ -97,36 +111,37 @@ def _unidades(destino: Path) -> tuple[list[tuple[str, str]], list[tuple[str, int
         else:
             valor(arq, v)
 
-    for p in sorted(destino.iterdir()):
-        if not p.is_file() or p.name not in PREVISTOS:
+    for rel in PREVISTOS:
+        p = destino / rel
+        if not p.is_file():
             continue
         try:
             if p.suffix == ".json":
-                anda(p.name, json.loads(p.read_text(encoding="utf-8")))
+                anda(rel, json.loads(p.read_text(encoding="utf-8")))
             elif p.suffix == ".txt":
-                textos += [(p.name, linha) for linha in p.read_text(encoding="utf-8").splitlines()]
+                textos += [(rel, linha) for linha in p.read_text(encoding="utf-8").splitlines()]
             elif p.suffix == ".svg":
                 import xml.etree.ElementTree as ET
                 for el in ET.fromstring(p.read_text(encoding="utf-8")).iter():
                     for parte in (el.text, el.tail):
                         if parte and parte.strip():
-                            textos.append((p.name, parte))
+                            textos.append((rel, parte))
                     for k, v in el.attrib.items():
-                        (geometria if k in _GEOMETRIA else textos).append((p.name, v))
+                        (geometria if k in _GEOMETRIA else textos).append((rel, v))
             elif p.suffix == ".png":
                 if p.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
-                    ilegiveis.append(p.name)
+                    ilegiveis.append(rel)
             else:
                 from openpyxl import load_workbook
                 wb = load_workbook(p, read_only=True)
                 for ws in wb.worksheets:
-                    textos.append((p.name, ws.title))
+                    textos.append((rel, ws.title))
                     for linha in ws.iter_rows(values_only=True):
                         for c in linha:
-                            valor(p.name, c)
+                            valor(rel, c)
                 wb.close()
         except Exception:                                  # saída que não abre não pode ser dada como conferida
-            ilegiveis.append(p.name)
+            ilegiveis.append(rel)
     return textos, inteiros, ilegiveis, geometria
 
 
@@ -134,7 +149,7 @@ def conferir(destino: Path, codigos: set[str], nomes: set[str], arquivos_de_entr
              unidades: set[str] = frozenset()) -> list[str]:
     """Lista de problemas (tipo e contagem); vazia quando as saídas podem ficar."""
     problemas = []
-    alheios = sorted(p.name for p in destino.iterdir() if p.name not in PREVISTOS)
+    alheios = sorted(r for p in destino.rglob("*") if (r := p.relative_to(destino).as_posix()) not in PREVISTOS + PASTAS)
     if alheios:
         problemas.append(f"arquivo ou pasta que o programa não gravou na pasta da rodada: {len(alheios)}")
     faltam = [n for n in PREVISTOS if not (destino / n).is_file()]
@@ -191,7 +206,8 @@ def apagar(destino: Path) -> None:
     """Apaga o que o programa gravou nesta rodada (e a pasta, se ficar vazia). Arquivo alheio não é tocado."""
     for n in PREVISTOS:
         (destino / n).unlink(missing_ok=True)
-    try:
-        destino.rmdir()
-    except OSError:
-        pass
+    for d in sorted(PASTAS, key=len, reverse=True) + [""]:
+        try:
+            (destino / d).rmdir()
+        except OSError:
+            pass

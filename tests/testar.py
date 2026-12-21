@@ -96,8 +96,11 @@ def main() -> int:
         confere(not achados, f"T17 saídas sem nome, CPF, CNS ou número de requisição (padrões achados: {len(achados)})")
         confere(bool(re.search(r"(?<![\d.,])\d{11}(?![\d.,])", "cpf 12345678901 x")) and not re.search(r"(?<![\d.,])\d{11}(?![\d.,])", "49.55653343669"),
                 "T17b o padrão de CPF pega um número de 11 dígitos e não pega casas decimais")
-        confere(sorted(p.name for p in saida.iterdir()) == sorted(rodar_informe.saidas.PREVISTOS) and len(rodar_informe.saidas.PREVISTOS) == 17,
-                "T18 só os arquivos previstos na saída: números, séries, tabelas auxiliares, uma planilha, registro e seis figuras em SVG e PNG")
+        no_disco = sorted(q.relative_to(saida).as_posix() for q in saida.rglob("*") if q.is_file())
+        confere(no_disco == sorted(rodar_informe.saidas.PREVISTOS) and len(rodar_informe.saidas.PREVISTOS) == 78
+                and sorted(q.name for q in (saida / "figuras").iterdir()) == sorted(["Ceará", "Cariri", "Fortaleza", "Litoral Leste", "Norte", "Sertão Central"]),
+                "T18 só os arquivos previstos na saída: números, séries (estado e regiões), tabelas auxiliares, uma planilha, registro e, em "
+                "figuras/<Ceará ou região>/, seis figuras em SVG e PNG")
         rc8, _ = rodar(tmp / "f", srag, gal, "--saida", str(tmp / "fora"))
         confere(rc8 == 0 and (tmp / "fora" / "informe_30_2026-12-16" / "numeros.json").is_file() and not (tmp / "f" / "saida").exists(),
                 "T19 --saida leva as saídas para outra pasta")
@@ -165,8 +168,8 @@ def main() -> int:
 
         original = rodar_informe.planilha.gravar
 
-        def planilha_que_vaza(destino, numeros, series, aux, figuras_png=None):
-            original(destino, numeros, series, aux, figuras_png)
+        def planilha_que_vaza(destino, numeros, series, aux, figuras_png=None, regioes_png=None):
+            original(destino, numeros, series, aux, figuras_png, regioes_png)
             na_planilha(destino.parent, cpf)
 
         rodar_informe.planilha.gravar = planilha_que_vaza
@@ -181,13 +184,14 @@ def main() -> int:
         # --- figuras: saem, começam no zero, somam o que a tabela diz, e entram na conferência das saídas
         import struct
         import xml.etree.ElementTree as ET
-        from nucleo import malha
+        from nucleo import calculo, malha
         NS = "{http://www.w3.org/2000/svg}"
-        raiz = {k: ET.fromstring((saida / f"figura_{k}.svg").read_text(encoding="utf-8")) for k in range(1, 7)}
+        fig = saida / "figuras" / "Ceará"
+        raiz = {k: ET.fromstring((fig / f"figura_{k}.svg").read_text(encoding="utf-8")) for k in range(1, 7)}
         marcas = {k: [e for e in r.iter() if e.get("class") == "m"] for k, r in raiz.items()}
         dims_ok = True
         for k, r in raiz.items():
-            cab = (saida / f"figura_{k}.png").read_bytes()[:24]
+            cab = (fig / f"figura_{k}.png").read_bytes()[:24]
             w_png, h_png = struct.unpack(">II", cab[16:24])
             dims_ok &= cab[:8] == b"\x89PNG\r\n\x1a\n" and (w_png, h_png) == (round(int(r.get("width")) * 2.5), round(int(r.get("height")) * 2.5))
         confere(dims_ok and all(marcas.values()), "T31 as seis figuras saem em SVG e em PNG, e o PNG tem 2,5 vezes a largura e a altura do SVG")
@@ -209,11 +213,48 @@ def main() -> int:
                 and soma(3) == n["srag.casos"]["valor"] and soma(5) + s["idade_fora"] == n["srag4.casos"]["valor"] and soma(6) == n["srag4.casos"]["valor"],
                 "T33 os valores desenhados somam os totais da tabela (Figuras 1, 2, 3, 5 e 6)")
         confere(soma(4) == sum(sum(v.values()) for v in s["virus"].values()), "T34 a Figura 4 desenha todos os vírus identificados da série")
-        confere(all((saida / f).read_bytes() == (tmp / "b" / "saida" / "informe_30_2026-12-16" / f).read_bytes() for f in rodar_informe.saidas.FIGURAS),
-                "T35 duas rodadas com os mesmos arquivos (em outra ordem) dão figuras idênticas byte a byte, SVG e PNG")
+        todas = sum(rodar_informe.saidas.FIGURAS_DE.values(), ())
+        confere(all((saida / f).read_bytes() == (tmp / "b" / "saida" / "informe_30_2026-12-16" / f).read_bytes() for f in todas),
+                "T35 duas rodadas com os mesmos arquivos (em outra ordem) dão figuras idênticas byte a byte, SVG e PNG (estado e regiões)")
+
+        # --- figuras por região de saúde (S2, S4)
+        R = json.loads((saida / "series_regioes.json").read_text(encoding="utf-8"))
+        reg = calculo.regions()
+        sr_of = dict(zip(reg["cod_mun_res"], reg["sr"]))
+        ok_r = sorted(R) == sorted(set(reg["sr"]))
+        for r, Sr in R.items():
+            rz = {k: ET.fromstring((saida / "figuras" / r / f"figura_{k}.svg").read_text(encoding="utf-8")) for k in range(1, 7)}
+            mk = {k: [e for e in z.iter() if e.get("class") == "m"] for k, z in rz.items()}
+            sm = lambda k, serie=None: sum(int(e.get("data-v")) for e in mk[k] if serie is None or e.get("data-k") == serie)
+            g = {int(w): v for w, v in Sr["gal"].items()}
+            ok_r &= sm(1, "amostras") == sum(v["amostras"] for v in g.values()) and sm(2, "positivas") == sum(v["positivas"] for v in g.values())
+            ok_r &= sm(3) == sum(sum(v.values()) for v in Sr["classe"].values()) and sm(4) == sum(sum(v.values()) for v in Sr["virus"].values())
+            ok_r &= sm(5) == sum(sum(v.values()) for v in Sr["idade"].values()) and sm(6) == sum(Sr["mun"].values())
+            ok_r &= all(int(e.get("data-v")) == g[int(e.get("data-w"))][e.get("data-k")] for e in mk[1] + mk[2])
+            ok_r &= {e.get("data-w") for e in mk[6]} == {c for c, s_ in sr_of.items() if s_ == r} == set(Sr["municipios"])
+            for k in (1, 2, 3, 4):
+                y0 = float(rz[k].get("data-y0"))
+                base = {}
+                for e in mk[k]:
+                    base[e.get("data-w")] = max(base.get(e.get("data-w"), 0), float(e.get("y")) + float(e.get("height")))
+                ok_r &= all(abs(b - y0) < 0.01 for b in base.values())
+                ok_r &= any(e.get("data-tick") == "0" and abs(float(e.get("y")) - 4 - y0) < 0.11 for e in rz[k].iter(NS + "text"))
+        soma_r = {k: sum(sum(sum(v.values()) for v in Sr[k].values()) for Sr in R.values()) for k in ("classe", "virus", "idade")}
+        ok_r &= soma_r["classe"] == n["srag.casos"]["valor"] and soma_r["idade"] + sum(Sr["idade_fora"] for Sr in R.values()) == n["srag4.casos"]["valor"]
+        confere(ok_r, "T60 figuras de cada região: marcas = series_regioes.json, eixo no zero, mapa só com os municípios da região; regiões somam o estado")
+        mexido = json.loads(json.dumps(R))
+        primeira = next(iter(mexido))
+        w0 = next(iter(mexido[primeira]["classe"]))
+        mexido[primeira]["classe"][w0]["em_investigacao"] += 1
+        try:
+            calculo.check_regions(s, mexido)
+            pegou = False
+        except calculo.Parou as e:
+            pegou = "soma das regiões" in str(e)
+        confere(pegou, "T61 controle: um caso a mais numa região faz a rodada parar (a soma das regiões não dá o estado)")
 
         def no_svg(d: Path, texto: str) -> None:
-            q = d / "figura_3.svg"
+            q = d / "figuras" / "Cariri" / "figura_3.svg"                 # numa figura de região (S5)
             q.write_text(q.read_text(encoding="utf-8").replace("</svg>", f"<text x=\"5\" y=\"5\">{texto}</text></svg>"), encoding="utf-8")
 
         pr = plantar("svg_cpf", lambda d: no_svg(d, fmt))
@@ -221,7 +262,7 @@ def main() -> int:
         pr3 = plantar("svg_longo", lambda d: no_svg(d, "12345678"))
         confere(len(pr) == 1 and "código de identificação" in pr[0] and len(pr2) == 1 and "nome de paciente" in pr2[0] and len(pr3) == 1 and "figura_3.svg" in pr3[0],
                 "T36 CPF, nome e número longo plantados num SVG: pegos")
-        pr = plantar("png", lambda d: (d / "figura_1.png").write_text("isto não é uma imagem", encoding="utf-8"))
+        pr = plantar("png", lambda d: (d / "figuras" / "Ceará" / "figura_1.png").write_text("isto não é uma imagem", encoding="utf-8"))
         confere(len(pr) == 1 and "não abre" in pr[0], "T37 arquivo .png que não é imagem: pego")
 
         original_topo = malha.TOPO
@@ -297,7 +338,7 @@ def main() -> int:
         import arrastar
         import datetime as dt
         textos = "".join((d11 / f).read_text(encoding="utf-8") for f in ("numeros.json", "series.json", "tabelas_auxiliares.json", "registro.txt"))
-        textos += "".join((d11 / f"figura_{i}.svg").read_text(encoding="utf-8") for i in range(1, 7)) + celulas
+        textos += "".join(q.read_text(encoding="utf-8") for q in sorted((d11 / "figuras").rglob("*.svg"))) + celulas
         wb = load_workbook(d11 / "tabelas_do_informe.xlsx")
         alvos = [c.hyperlink.location for c in wb["Sumário"]["A"] if c.hyperlink]
         nomes_alvo = [a.split("!")[0].strip("'#") for a in alvos]
@@ -311,9 +352,10 @@ def main() -> int:
                  "Fig 3 SRAG classificação", "SRAG classificação 4 sem", "Fig 4 SRAG vírus", "SRAG vírus 4 sem", "Fig 5 Idade e sexo",
                  "Fig 6 Municípios 4 sem", "SRAG vírus por idade", "Casos por ano", "Atraso de digitação", "Janelas por região",
                  "Gravidade por classificação", "Gravidade por idade", "Óbitos por semana", "Óbitos 4 sem", "Óbitos por idade",
-                 "Sentinela por semana", "Sentinela por unidade", "Números do texto", "Municípios", "Como foi calculado"]
-        secoes = [c.value for c in wb["Sumário"]["A"] if c.value and str(c.value)[:2] in ("1.", "2.", "3.", "4.", "5.")]
-        confere(wb.sheetnames == ORDEM and len(secoes) == 5, f"T56 planilha: abas na ordem do informe e sumário em {len(secoes)} seções")
+                 "Sentinela por semana", "Sentinela por unidade", "Números do texto", "Municípios", "Como foi calculado",
+                 "Região Cariri", "Região Fortaleza", "Região Litoral Leste", "Região Norte", "Região Sertão Central"]
+        secoes = [c.value for c in wb["Sumário"]["A"] if c.value and str(c.value)[:2] in ("1.", "2.", "3.", "4.", "5.", "6.")]
+        confere(wb.sheetnames == ORDEM and len(secoes) == 6, f"T56 planilha: abas na ordem do informe e sumário em {len(secoes)} seções")
 
         def imagens_por_aba(xlsx: Path) -> dict[str, list[bytes]]:
             import posixpath
@@ -336,7 +378,7 @@ def main() -> int:
                 out[s.get("name")] = [z.read(img) for dr in rels(folha).values() if "drawing" in dr for img in rels(dr).values()]
             return out
         figs = imagens_por_aba(d11 / "tabelas_do_informe.xlsx")
-        ok_fig = all(figs[n] == [(d11 / f"figura_{i}.png").read_bytes()] for i, n in enumerate(ORDEM[1:3] + [ORDEM[6], ORDEM[8], ORDEM[10], ORDEM[11]], 1))
+        ok_fig = all(figs[n] == [(d11 / "figuras" / "Ceará" / f"figura_{i}.png").read_bytes()] for i, n in enumerate(ORDEM[1:3] + [ORDEM[6], ORDEM[8], ORDEM[10], ORDEM[11]], 1))
         from nucleo import planilha as pl
         ok_graf = []
         for nome, lista, cores, eixo in (("SRAG classificação 4 sem", pl.CLASSE, pl.COR_CLASSE, "Casos de SRAG"),
@@ -345,7 +387,10 @@ def main() -> int:
             linhas = {r[0]: r[1:3] for r in wb[nome].iter_rows(min_row=6, values_only=True) if r[0] and isinstance(r[1], int)}
             itens = [(k, n, cores[k], linhas[n][0], 100 * linhas[n][1] if linhas[n][1] is not None else None) for k, n in lista]
             ok_graf.append(figs[nome] == [pl.grafico(itens, eixo)])
-        semimg = [n for n in ORDEM if n not in (ORDEM[1:3] + [ORDEM[6], ORDEM[7], ORDEM[8], ORDEM[9], ORDEM[10], ORDEM[11], ORDEM[19]]) and figs.get(n)]
+        semimg = [n for n in ORDEM[:26] if n not in (ORDEM[1:3] + [ORDEM[6], ORDEM[7], ORDEM[8], ORDEM[9], ORDEM[10], ORDEM[11], ORDEM[19]]) and figs.get(n)]
+        regs = {n[len("Região "):]: sorted(figs[n]) == sorted((d11 / "figuras" / n[len("Região "):] / f"figura_{i}.png").read_bytes() for i in range(1, 7))
+                for n in ORDEM[26:]}
+        confere(all(regs.values()) and len(regs) == 5, "T62 planilha: uma aba por região, no fim, com as seis figuras idênticas às da pasta da região")
         confere(ok_fig and all(ok_graf) and not semimg,
                 "T57 planilha: abas Fig 1 a 6 com a figura da rodada (PNG idêntico ao figura_N.png); abas das quatro semanas com o gráfico refeito da própria tabela; nenhuma imagem nas outras")
         from nucleo import figuras as fg

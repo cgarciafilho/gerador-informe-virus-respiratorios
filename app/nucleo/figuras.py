@@ -4,6 +4,7 @@ Cada marca leva data-k (série), data-w (semana, faixa de idade ou município) e
 geometria do eixo (data-y0 = pixel do zero, data-ytop, data-ymax, data-pmax), para que o desenho possa ser conferido
 contra a tabela. Desenhadas com 1000 px de largura (a largura do texto da página do informe).
 """
+import re
 from html import escape
 
 from . import calculo
@@ -80,7 +81,7 @@ def weekly(weeks, stack, h, ytitle, lines=None, ptitle=None, labels=False, w=100
         s.append(f'<line x1="{L}" x2="{w - R}" y1="{y(v):.1f}" y2="{y(v):.1f}" stroke="{"#444" if v == 0 else "#e2e4e7"}"/><text x="{L - 6}" y="{y(v) + 4:.1f}" text-anchor="end" data-tick="{v}">{br(v)}</text>')
     pmax = 0
     if lines:
-        pmax, pstep = nice(max(100 * a / b for *_, d in lines for a, b in d.values()))
+        pmax, pstep = nice(max((100 * a / b for *_, d in lines for a, b in d.values() if b), default=0))
         for v in range(0, pmax + 1, pstep):
             s.append(f'<text x="{w - R + 6}" y="{T + ph * (1 - v / pmax) + 4:.1f}" data-ptick="{v}">{v}%</text>')
     for i, k in enumerate(weeks):
@@ -91,8 +92,16 @@ def weekly(weeks, stack, h, ytitle, lines=None, ptitle=None, labels=False, w=100
                 base += d[k]
         s.append(f'<text x="{x(i) + slot / 2:.1f}" y="{T + ph + 14}" text-anchor="middle" font-size="11">{k % 100}</text>')
     for key, _, color, d in lines or []:
-        pts = [(x(i) + slot / 2, T + ph * (1 - 100 * d[k][0] / d[k][1] / pmax)) for i, k in enumerate(weeks)]
-        s.append(f'<polyline class="l" data-k="{key}" points="{" ".join(f"{a:.2f},{b:.3f}" for a, b in pts)}" fill="none" stroke="{color}" stroke-width="2.4" stroke-linejoin="round"/>')
+        trechos, cur = [], []                         # week without samples (only in a region): the line breaks there
+        for i, k in enumerate(weeks):
+            if d[k][1]:
+                cur.append((x(i) + slot / 2, T + ph * (1 - 100 * d[k][0] / d[k][1] / pmax)))
+            elif cur:
+                trechos.append(cur)
+                cur = []
+        trechos += [cur] if cur else []
+        for pts in trechos:
+            s.append(f'<polyline class="l" data-k="{key}" points="{" ".join(f"{a:.2f},{b:.3f}" for a, b in pts)}" fill="none" stroke="{color}" stroke-width="2.4" stroke-linejoin="round"/>')
     if labels:   # over the lines, with a white outline
         s += [f'<text transform="translate({x(i) + slot / 2 + 3.6:.1f} {y(tot[k]) - 3:.1f}) rotate(-90)" font-size="10" fill="#333" stroke="#fff" stroke-width="2.6" paint-order="stroke" stroke-linejoin="round">{br(tot[k])}</text>' for i, k in enumerate(weeks)]
     years = sorted({k // 100 for k in weeks})
@@ -106,12 +115,16 @@ def weekly(weeks, stack, h, ytitle, lines=None, ptitle=None, labels=False, w=100
     return svg(w, h, "".join(s), f'data-y0="{T + ph}" data-ytop="{T}" data-ymax="{ymax}" data-pmax="{pmax}" data-x0="{L}" data-slot="{slot}"')
 
 
-def age_sex(a, h, w=690):
-    """a = {band: {"F": n, "M": n}}, youngest first; women to the left, men to the right, both from zero."""
+def age_sex(a, h, w=690, folga=False):
+    """a = {band: {"F": n, "M": n}}, youngest first; women to the left, men to the right, both from zero.
+    folga (regions): when the largest bar would reach the edge, a larger axis top, so the bar does not cover the band label."""
     bands = list(a)[::-1]
     top, B, mid = 6, 46, w / 2 + 35
     rh = (h - top - B) / len(bands)
-    vmax, step = nice(max(max(v.values()) for v in a.values()), 4)
+    m = max(max(v.values()) for v in a.values())
+    vmax, step = nice(m, 4)
+    if folga and m * 1.1 > vmax:
+        vmax, step = nice(m * 1.1, 4)
     half = w - mid - 40
     k = half / vmax
     s = []
@@ -130,11 +143,19 @@ def age_sex(a, h, w=690):
     return svg(w, h, "".join(s), f'data-x0="{mid}" data-xmax="{vmax}" data-xpx="{half}"')
 
 
-def city_map(mun, top10, names, sr_of, h, w=1000):
+def city_map(mun, top10, names, sr_of, h, w=1000, regiao=None):
+    """regiao: only that health region's municipalities, framed to fill the space, with the region's outline."""
     p, vb = paths()
     vx, vy, vw, vh = map(float, vb.split())
     g, _ = group_paths(sr_of)
     sc = (h - 8) / vh
+    if regiao is not None:
+        p = {c: d for c, d in p.items() if sr_of[c] == regiao}
+        g = {regiao: g[regiao]}
+        xy = [tuple(map(float, q.split(","))) for d in p.values() for q in re.findall(r"-?[\d.]+,-?[\d.]+", d)]
+        vx, vy = min(q[0] for q in xy), min(q[1] for q in xy)
+        vw, vh = max(q[0] for q in xy) - vx, max(q[1] for q in xy) - vy
+        sc = min((h - 8) / vh, (w - 90 - 50 - 270 - 20) / vw)
     cls = lambda v: -1 if not v else sum(v >= b for b in MAP_BREAKS) - 1
     x0 = 90
     s = [f'<g transform="translate({x0} 4) scale({sc:.5f}) translate({-vx} {-vy})">']
@@ -151,12 +172,14 @@ def city_map(mun, top10, names, sr_of, h, w=1000):
     for i, (r, c) in enumerate(zip(rng, ["#fff"] + BLUES)):
         xx, yy = tx + (i % 2) * 140, ly + (i // 2) * 20
         s.append(f'<rect x="{xx}" y="{yy}" width="18" height="12" fill="{c}" stroke="#8a8f96" stroke-width=".7"/><text x="{xx + 24}" y="{yy + 11}">{r}</text>')
-    s.append(f'<line x1="{tx}" x2="{tx + 18}" y1="{ly + 68}" y2="{ly + 68}" stroke="#111" stroke-width="1.8"/><text x="{tx + 24}" y="{ly + 72}">Limite das regiões de saúde</text>')
+    limite = "Limite das regiões de saúde" if regiao is None else "Limite da região de saúde"
+    s.append(f'<line x1="{tx}" x2="{tx + 18}" y1="{ly + 68}" y2="{ly + 68}" stroke="#111" stroke-width="1.8"/><text x="{tx + 24}" y="{ly + 72}">{limite}</text>')
     return svg(w, h, "".join(s), 'data-mapa="1"')
 
 
-def desenhar(S: dict, sizes: dict[int, int]) -> dict[int, str]:
-    """{número da figura: SVG}, a partir das séries da rodada (series.json) e da altura de cada figura em px."""
+def desenhar(S: dict, sizes: dict[int, int], regiao: str | None = None) -> dict[int, str]:
+    """{número da figura: SVG}, a partir das séries da rodada (series.json, ou uma região de series_regioes.json com regiao)
+    e da altura de cada figura em px."""
     weeks = S["weeks"]
     ints = lambda d: {int(k): v for k, v in d.items()}
     gal, cl, vi = ints(S["gal"]), ints(S["classe"]), ints(S["virus"])
@@ -168,8 +191,8 @@ def desenhar(S: dict, sizes: dict[int, int]) -> dict[int, str]:
         2: weekly(weeks, bars("positivas", "Amostras positivas", "#d3d7db"), sizes[2], "Amostras positivas", line("positivas"), "% das positivas", True),
         3: weekly(weeks, [(k, n, c, {w: cl[w][k] for w in weeks}) for k, n, c in CLASSE], sizes[3], "Casos de SRAG", labels=True),
         4: weekly(weeks, [(k, n, c, {w: vi[w][k] for w in weeks}) for k, n, c in SRAG_VIRUS], sizes[4], "Vírus identificados"),
-        5: age_sex(S["idade"], sizes[5]),
-        6: city_map(S["mun"], S["top10"], S["nomes"], dict(zip(reg["cod_mun_res"], reg["sr"])), sizes[6])}
+        5: age_sex(S["idade"], sizes[5], folga=regiao is not None),
+        6: city_map(S["mun"], S["top10"], S["nomes"], dict(zip(reg["cod_mun_res"], reg["sr"])), sizes[6], regiao=regiao)}
 
 
 def barras(itens, xtitle, w=760, ordenar=False):

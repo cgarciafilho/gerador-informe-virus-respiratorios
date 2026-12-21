@@ -3,10 +3,12 @@ GERADOR DO INFORME DE VÍRUS RESPIRATÓRIOS — versão @VERSAO@
 
 O QUE FAZ
 Lê as exportações do SIVEP-Gripe e do GAL como elas saem dos sistemas e grava, para o informe semanal:
-  - as seis figuras (imagens .png, para colar no documento, e .svg, o desenho que amplia sem perder qualidade);
+  - as seis figuras, do estado e de cada uma das 5 regiões de saúde (imagens .png, para colar no documento, e .svg, o
+    desenho que amplia sem perder qualidade), cada conjunto na sua pasta;
   - uma planilha para quem redige o informe (tabelas_do_informe.xlsx), na ordem do informe: sumário com links, cada
     figura com a sua tabela, as quatro últimas semanas com gráfico, regiões de saúde, áreas descentralizadas,
-    municípios, idade, gravidade, óbitos e unidades sentinela, com número e % lado a lado, e a regra de cada número;
+    municípios, idade, gravidade, óbitos e unidades sentinela, com número e % lado a lado, a regra de cada número e,
+    no fim, uma aba por região de saúde com as seis figuras dela;
   - um registro do que foi lido e conferido.
 A montagem do documento e o texto continuam com a equipe.
 
@@ -51,8 +53,10 @@ PERGUNTAS
                                           programa para e diz que data usar.
   As duas datas não podem ser anteriores ao último dia da semana do informe.
 
-O QUE SAI (18 arquivos, só contagens)
-  figura_1 a figura_6 (.png e .svg)
+O QUE SAI (78 arquivos, só contagens)
+  figuras\Ceará\figura_1 a figura_6 (.png e .svg)     as do estado
+  figuras\<região>\figura_1 a figura_6 (.png e .svg)  as mesmas seis para cada região de saúde (Cariri, Fortaleza,
+                               Litoral Leste, Norte, Sertão Central), só com os residentes nos municípios dela
        1  amostras analisadas por semana e positividade de cada vírus (% das amostras analisadas)
        2  amostras positivas por semana e participação de cada vírus (% das positivas)
        3  casos de SRAG por semana, por classificação final
@@ -60,11 +64,14 @@ O QUE SAI (18 arquivos, só contagens)
        5  casos de SRAG das últimas quatro semanas por faixa de idade e sexo
        6  casos de SRAG das últimas quatro semanas por município de residência, com os dez municípios com mais casos
      Todo eixo de valor começa no zero. A faixa sombreada no fim das figuras por semana marca as quatro últimas
-     semanas, ainda sujeitas a atraso de digitação e de liberação.
+     semanas, ainda sujeitas a atraso de digitação e de liberação. Nas figuras de região, cada figura tem o próprio
+     eixo; com poucos casos, uma semana a mais ou a menos muda muito a forma da curva e a positividade. Semana sem
+     nenhuma amostra do GAL na região: a linha de positividade se interrompe. Figura 6 da região: só os municípios dela.
   tabelas_do_informe.xlsx      comece pela aba "Sumário": cada linha leva a uma aba; em cada aba, "voltar ao sumário"
                                volta. O subtítulo de cada aba diz sobre que total cada % foi calculada. Linhas em cinza:
                                as quatro últimas semanas. Cor nas %: mais escura = maior, naquela coluna.
   numeros.json, series.json, tabelas_auxiliares.json   os números da planilha, para outro programa ler
+  series_regioes.json          as séries das figuras de cada região (a soma das regiões é conferida com o estado)
   registro.txt                 o que foi lido e conferido, só com contagens (é o arquivo a enviar se algo parecer errado)
   A unidade sentinela aparece pelo nome do município e, quando o município tem mais de uma unidade no arquivo, com
   letra (A, B, C) na ordem crescente do código da unidade. A letra de uma unidade muda se outra unidade do mesmo
