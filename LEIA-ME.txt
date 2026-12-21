@@ -4,9 +4,9 @@ GERADOR DO INFORME DE VÍRUS RESPIRATÓRIOS — versão @VERSAO@
 O QUE FAZ
 Lê as exportações do SIVEP-Gripe e do GAL como elas saem dos sistemas e grava, para o informe semanal:
   - as seis figuras (imagens .png, para colar no documento, e .svg, o desenho que amplia sem perder qualidade);
-  - uma planilha para quem redige o informe (tabelas_do_informe.xlsx): sumário com links, uma aba por figura, resumo
-    das quatro últimas semanas, regiões de saúde, áreas descentralizadas, municípios, idade, gravidade, óbitos e
-    unidades sentinela, com número e % lado a lado, e a regra de cada número na última aba;
+  - uma planilha para quem redige o informe (tabelas_do_informe.xlsx), na ordem do informe: sumário com links, cada
+    figura com a sua tabela, as quatro últimas semanas com gráfico, regiões de saúde, áreas descentralizadas,
+    municípios, idade, gravidade, óbitos e unidades sentinela, com número e % lado a lado, e a regra de cada número;
   - um registro do que foi lido e conferido.
 A montagem do documento e o texto continuam com a equipe.
 

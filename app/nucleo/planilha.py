@@ -8,15 +8,20 @@ são divisões desses números. Os .json não mudam.
 from __future__ import annotations
 
 import re
+import struct
 from pathlib import Path
 
 from openpyxl import Workbook
+from openpyxl.drawing.image import Image
 from openpyxl.formatting.rule import ColorScaleRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.hyperlink import Hyperlink
 
+from . import figuras, imagem
+
 NOME = "tabelas_do_informe.xlsx"
+ESTILO_GRAFICO = "B"            # gráfico das abas das quatro semanas: A (uma cor, do maior para o menor) ou B (cores das figuras, ordem fixa)
 
 VIRUS_GAL = [("flu_a", "Influenza A"), ("flu_b", "Influenza B"), ("sars2", "SARS-CoV-2"), ("vsr", "VSR"), ("rino", "Rinovírus"),
              ("adeno", "Adenovírus"), ("mpv", "Metapneumovírus")]
@@ -175,53 +180,103 @@ def _n_pct(n, den):
     return [n, _div(n, den)]
 
 
-def gravar(destino: Path, numeros: dict, series: dict, aux: dict) -> None:
+class _Png(Image):
+    """PNG já pronto (desenhado pelo próprio programa), sem Pillow: o openpyxl só precisa dos bytes e do tamanho de exibição."""
+
+    def __init__(self, dados: bytes, largura: int):
+        w, h = struct.unpack(">II", dados[16:24])
+        self.ref, self._dados, self.format = None, dados, "png"
+        self.width, self.height = largura, round(h * largura / w)
+
+    def _data(self) -> bytes:
+        return self._dados
+
+
+def _imagem(a: "Aba", dados: bytes, largura: int, coluna: int | None = None) -> None:
+    """Abaixo do que já está na aba (coluna None: a tabela vem depois) ou ao lado, a partir da coluna dada."""
+    img = _Png(dados, largura)
+    a.ws.add_image(img, f"{get_column_letter(coluna or 1)}{a.linha}")
+    if coluna is None:
+        a.linha += -(-img.height // 20) + 1
+
+
+def grafico(itens: list[tuple[str, str, str, int, float | None]], eixo: str) -> bytes:
+    """Barras das abas das quatro semanas, no estilo escolhido (A: uma cor, do maior para o menor; B: cores das figuras, ordem fixa)."""
+    if ESTILO_GRAFICO == "A":
+        itens = [(k, n, "#2e75b6", v, p) for k, n, _, v, p in itens]
+    return imagem.png(figuras.barras(itens, eixo, ordenar=ESTILO_GRAFICO == "A"))
+
+
+COR_CLASSE = {k: c for k, _, c in figuras.CLASSE}
+COR_VIRUS = {k: c for k, _, c in figuras.SRAG_VIRUS}
+
+
+def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: dict[int, bytes] | None = None) -> None:
     S, T = series, aux["tabelas"]
     weeks, last4 = [int(w) for w in S["weeks"]], [int(w) for w in S["last4"]]
     periodo, quatro = f"{se(weeks[0])} a {se(weeks[-1])}", f"{se(last4[0])} a {se(last4[-1])}"
     gal, classe, virus = ({int(k): v for k, v in S[n].items()} for n in ("gal", "classe", "virus"))
     obitos = {int(k): v for k, v in T["obitos"].items()}
     cinza_de = lambda ws_: {i for i, w in enumerate(ws_) if w in last4}
+    figuras_png = figuras_png or {}
 
     wb = Workbook()
     wb.remove(wb.active)
     SUM = "Sumário"
-    sumario: list[tuple[str, str, str]] = []
+    sumario: list[tuple[str, str, str, str]] = []
+    secao = [""]
 
     def aba(nome, titulo, subtitulo, uso):
-        sumario.append((nome, titulo, uso))
+        sumario.append((secao[0], nome, titulo, uso))
         return Aba(wb, nome, titulo, subtitulo, SUM)
 
-    # ---------------------------------------------------------------- números do texto
-    a = aba("Números do texto", "Números que o texto do informe costuma citar",
-            "Já arredondados como aparecem no texto. A regra de cada um está na aba \"Como foi calculado\".", "Texto")
-    linhas = [[tema(k), legivel(v["o_que"]), v["texto"], v["num"], v["den"]] for k, v in numeros.items()]
-    linhas += [[tema(k), legivel(v["o_que"]), v["texto"], v["num"], v["den"]] for k, v in aux["numeros"].items()]
-    a.tabela([], ["Tema", "O que é", "Como aparece no texto", "Numerador", "Denominador"], linhas, ["@", "@", "@", INT, INT], congela=True, direita=[3])
-    a.fechar()
+    def figura(a, n):                                  # 90% do tamanho de desenho (as figuras têm larguras diferentes)
+        if n in figuras_png:
+            _imagem(a, figuras_png[n], round(struct.unpack(">I", figuras_png[n][16:20])[0] / imagem.ZOOM * 0.9))
 
-    # ---------------------------------------------------------------- figuras 1 a 6
+    nv = 1 + len(VIRUS_GAL)
+
+    def gal_tab(nome, titulo, linhas_, cab, uso="Texto"):
+        a = aba(nome, titulo, "Residentes no Ceará, semana de coleta. Positividade = amostras com o vírus ÷ amostras analisadas da linha.", uso)
+        ls = [[r["nome"], r["amostras"], *_n_pct(r["positivas"], r["amostras"])] + sum((_n_pct(r[k], r["amostras"]) for k, _ in VIRUS_GAL), [])
+              for r in linhas_]
+        a.tabela([("", 2), ("Algum vírus", 2)] + [(n, 2) for _, n in VIRUS_GAL], [cab, "Amostras"]
+                 + ["n", "% posit."] * nv, ls, ["@", INT] + [INT, PCT] * nv, pct=[4 + 2 * j for j in range(nv)], total=linhas_[-1].get("nome") == "Ceará")
+        a.fechar()
+
+    # ================================================================ 1. Vigilância laboratorial (GAL)
+    secao[0] = "1. Vigilância laboratorial (GAL)"
     a = aba("Fig 1 GAL positividade", f"GAL: amostras analisadas e positividade por semana de coleta, {periodo}",
             "Residentes no Ceará. Positividade = amostras com o vírus ÷ amostras analisadas na semana.", "figura_1")
+    figura(a, 1)
     linhas = [[se(w), gal[w]["amostras"], *_n_pct(gal[w]["positivas"], gal[w]["amostras"])]
               + sum((_n_pct(gal[w][k], gal[w]["amostras"]) for k, _ in VIRUS_GAL), []) for w in weeks]
     tot = {k: sum(gal[w][k] for w in weeks) for k in gal[weeks[0]]}
     linhas.append(["Total", tot["amostras"], *_n_pct(tot["positivas"], tot["amostras"])] + sum((_n_pct(tot[k], tot["amostras"]) for k, _ in VIRUS_GAL), []))
-    nv = 1 + len(VIRUS_GAL)
     a.tabela([("", 2), ("Algum vírus", 2)] + [(n, 2) for _, n in VIRUS_GAL], ["Semana", "Amostras"] + ["n", "% posit."] * nv, linhas,
-             ["@", INT] + [INT, PCT] * nv, pct=[4 + 2 * j for j in range(nv)], cinza=cinza_de(weeks), total=True, congela=True)
+             ["@", INT] + [INT, PCT] * nv, pct=[4 + 2 * j for j in range(nv)], cinza=cinza_de(weeks), total=True)
     a.fechar()
 
     a = aba("Fig 2 GAL entre positivas", f"GAL: vírus entre as amostras positivas, por semana de coleta, {periodo}",
             "Residentes no Ceará. % = amostras com o vírus ÷ amostras positivas na semana (uma amostra pode ter mais de um vírus).", "figura_2")
+    figura(a, 2)
     linhas = [[se(w), gal[w]["positivas"]] + sum((_n_pct(gal[w][k], gal[w]["positivas"]) for k, _ in VIRUS_GAL), []) for w in weeks]
     linhas.append(["Total", tot["positivas"]] + sum((_n_pct(tot[k], tot["positivas"]) for k, _ in VIRUS_GAL), []))
     a.tabela([("", 2)] + [(n, 2) for _, n in VIRUS_GAL], ["Semana", "Positivas"] + ["n", "% das posit."] * len(VIRUS_GAL), linhas,
-             ["@", INT] + [INT, PCT] * len(VIRUS_GAL), pct=[4 + 2 * j for j in range(len(VIRUS_GAL))], cinza=cinza_de(weeks), total=True, congela=True)
+             ["@", INT] + [INT, PCT] * len(VIRUS_GAL), pct=[4 + 2 * j for j in range(len(VIRUS_GAL))], cinza=cinza_de(weeks), total=True)
     a.fechar()
 
+    jan = [dict(nome=f"{lab} ({se(v['semanas'][0])} a {se(v['semanas'][-1])})", **{k: x for k, x in v.items() if k != "semanas"})
+           for k0, lab in JANELA for kk, v in T["gal_janelas"].items() if kk == k0]
+    gal_tab("GAL nas três janelas", "GAL nas quatro últimas semanas, nas quatro anteriores e nas mesmas semanas do ano anterior", jan, "Janela")
+    gal_tab("GAL 4 sem por idade", f"GAL por faixa etária, {quatro}", T["gal_idade"] + [T["gal_total"]], "Faixa etária")
+    gal_tab("GAL 4 sem por região", f"GAL por região de saúde, {quatro}", T["gal_sr"] + [T["gal_total"]], "Região de saúde")
+
+    # ================================================================ 2. SRAG
+    secao[0] = "2. Síndrome respiratória aguda grave (SRAG)"
     a = aba("Fig 3 SRAG classificação", f"Casos de SRAG por semana de início dos sintomas e classificação final, {periodo}",
             "Residentes no Ceará. % = parte dos casos da semana.", "figura_3")
+    figura(a, 3)
     linhas = []
     for w in weeks:
         n = sum(classe[w].values())
@@ -230,20 +285,40 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict) -> None:
     ntc = sum(tc.values())
     linhas.append(["Total", ntc] + sum((_n_pct(tc[k], ntc) for k, _ in CLASSE), []))
     a.tabela([("", 2)] + [(n, 2) for _, n in CLASSE], ["Semana", "Casos"] + ["n", "%"] * len(CLASSE), linhas, ["@", INT] + [INT, PCT] * len(CLASSE),
-             pct=[4 + 2 * j for j in range(len(CLASSE))], cinza=cinza_de(weeks), total=True, congela=True)
+             pct=[4 + 2 * j for j in range(len(CLASSE))], cinza=cinza_de(weeks), total=True)
+    a.fechar()
+
+    c4 = {k: sum(classe[w][k] for w in last4) for k, _ in CLASSE}
+    nc4 = sum(c4.values())
+    a = aba("SRAG classificação 4 sem", f"Casos de SRAG por classificação final, {quatro}",
+            f"Residentes no Ceará, semana de início dos sintomas. % = parte dos {nc4} casos das quatro semanas, que ainda recebem fichas atrasadas.", "Texto")
+    _imagem(a, grafico([(k, n, COR_CLASSE[k], c4[k], 100 * _div(c4[k], nc4) if nc4 else None) for k, n in CLASSE], "Casos de SRAG"), 620, coluna=5)
+    a.tabela([], ["Classificação", "Casos", "% dos casos"], [[n, *_n_pct(c4[k], nc4)] for k, n in CLASSE] + [["Total", nc4, _div(nc4, nc4)]],
+             ["@", INT, PCT], pct=[3], total=True)
     a.fechar()
 
     a = aba("Fig 4 SRAG vírus", f"Casos de SRAG com vírus identificado por RT-PCR, por semana de início dos sintomas, {periodo}",
             "Residentes no Ceará. Só número: um caso pode ter mais de um vírus, e a série não traz quantos casos da semana tiveram algum vírus. "
-            "A % entre os casos com algum vírus está na aba \"Últimas 4 semanas\" e em \"Números do texto\".", "figura_4")
+            "A % entre os casos com algum vírus está na aba \"SRAG vírus 4 sem\" e em \"Números do texto\".", "figura_4")
+    figura(a, 4)
     linhas = [[se(w)] + [virus[w][k] for k, _ in VIRUS_SRAG] for w in weeks]
     linhas.append(["Total"] + [sum(virus[w][k] for w in weeks) for k, _ in VIRUS_SRAG])
-    a.tabela([], ["Semana"] + [n for _, n in VIRUS_SRAG], linhas, ["@"] + [INT] * len(VIRUS_SRAG), cinza=cinza_de(weeks), total=True, congela=True)
+    a.tabela([], ["Semana"] + [n for _, n in VIRUS_SRAG], linhas, ["@"] + [INT] * len(VIRUS_SRAG), cinza=cinza_de(weeks), total=True)
+    a.fechar()
+
+    cv4 = T["virus_total"]["com_virus"]
+    v4 = {k: sum(virus[w][k] for w in last4) for k, _ in VIRUS_SRAG}
+    a = aba("SRAG vírus 4 sem", f"Casos de SRAG com vírus identificado por RT-PCR, {quatro}",
+            f"Residentes no Ceará. % = parte dos {cv4} casos com algum vírus (um caso pode ter mais de um vírus; a soma passa de 100%).", "Texto")
+    _imagem(a, grafico([(k, n, COR_VIRUS[k], v4[k], 100 * _div(v4[k], cv4) if cv4 else None) for k, n in VIRUS_SRAG], "Casos de SRAG com o vírus"),
+            620, coluna=5)
+    a.tabela([], ["Vírus", "Casos", "% dos casos com vírus"], [[n, *_n_pct(v4[k], cv4)] for k, n in VIRUS_SRAG], ["@", INT, PCT], pct=[3])
     a.fechar()
 
     n4 = numeros["srag4.casos"]["valor"]
     a = aba("Fig 5 Idade e sexo", f"Casos de SRAG por faixa etária e sexo, {quatro}",
             f"Residentes no Ceará. % = parte dos {n4} casos das quatro semanas.", "figura_5")
+    figura(a, 5)
     linhas = []
     for b, r in S["idade"].items():
         linhas.append([FAIXA.get(b, b), *_n_pct(r["F"], n4), *_n_pct(r["M"], n4), *_n_pct(r["F"] + r["M"], n4)])
@@ -258,36 +333,33 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict) -> None:
     mun4 = sorted((m for m in T["municipios"] if m["casos4"]), key=lambda m: (-m["casos4"], m["nome"]))
     a = aba("Fig 6 Municípios 4 sem", f"Casos de SRAG por município de residência, {quatro}",
             f"Só municípios com caso, do maior para o menor. % = parte dos {n4} casos das quatro semanas.", "figura_6")
+    figura(a, 6)
     linhas = [[m["nome"], m["ads"], m["sr"], *_n_pct(m["casos4"], n4)] for m in mun4]
     linhas.append([f"Total ({len(mun4)} municípios)", "", "", *_n_pct(sum(m["casos4"] for m in mun4), n4)])
-    a.tabela([], ["Município", "Área descentralizada", "Região de saúde", "Casos", "%"], linhas, ["@", "@", "@", INT, PCT], pct=[5], total=True, congela=True)
+    a.tabela([], ["Município", "Área descentralizada", "Região de saúde", "Casos", "%"], linhas, ["@", "@", "@", INT, PCT], pct=[5], total=True)
     a.fechar()
 
-    # ---------------------------------------------------------------- quatro últimas semanas
-    a = aba("Últimas 4 semanas", f"Resumo das quatro últimas semanas, {quatro}",
-            "Somas das semanas das abas das figuras. Estas semanas ainda recebem fichas e resultados atrasados.", "Texto")
-    a.nota("SRAG por classificação final (semana de início dos sintomas)", True)
-    c4 = {k: sum(classe[w][k] for w in last4) for k, _ in CLASSE}
-    nc4 = sum(c4.values())
-    a.tabela([], ["Classificação", "Casos", "% dos casos"], [[n, *_n_pct(c4[k], nc4)] for k, n in CLASSE] + [["Total", nc4, _div(nc4, nc4)]],
-             ["@", INT, PCT], pct=[3], total=True)
-    cv4 = T["virus_total"]["com_virus"]
-    a.nota(f"SRAG com vírus identificado por RT-PCR — % sobre os {cv4} casos com algum vírus (um caso pode ter mais de um)", True)
-    a.tabela([], ["Vírus", "Casos", "% dos casos com vírus"], [[n, *_n_pct(sum(virus[w][k] for w in last4), cv4)] for k, n in VIRUS_SRAG],
-             ["@", INT, PCT], pct=[3])
-    g4 = {k: sum(gal[w][k] for w in last4) for k in gal[last4[0]]}
-    a.nota(f"GAL (semana de coleta): {g4['amostras']} amostras analisadas, {g4['positivas']} positivas", True)
-    a.tabela([], ["Vírus", "Amostras com o vírus", "Positividade (÷ amostras)", "% das positivas"],
-             [[n, g4[k], _div(g4[k], g4["amostras"]), _div(g4[k], g4["positivas"])] for k, n in VIRUS_GAL]
-             + [["Algum vírus", g4["positivas"], _div(g4["positivas"], g4["amostras"]), None]], ["@", INT, PCT, PCT], pct=[3, 4], total=True)
-    o4 = {k: sum(obitos[w][k] for w in last4 if w in obitos) for k, _ in CLASSE}
-    no4 = sum(o4.values())
-    a.nota("Óbitos por SRAG por classificação final (semana do óbito)", True)
-    a.tabela([], ["Classificação", "Óbitos", "% dos óbitos"], [[n, *_n_pct(o4[k], no4)] for k, n in CLASSE] + [["Total", no4, _div(no4, no4)]],
-             ["@", INT, PCT], pct=[3], total=True)
+    vt = T["virus_idade"] + [T["virus_total"]]
+    a = aba("SRAG vírus por idade", f"Casos de SRAG com vírus identificado por RT-PCR, por faixa etária, {quatro}",
+            "Residentes no Ceará. Com algum vírus: % dos casos da faixa. Cada vírus: % dos casos com algum vírus da faixa.", "Texto")
+    ls = [[r["nome"], r["casos"], *_n_pct(r["com_virus"], r["casos"])] + sum((_n_pct(r[k], r["com_virus"]) for k, _ in VIRUS_SRAG), []) for r in vt]
+    a.tabela([("", 2), ("Com algum vírus", 2)] + [(n, 2) for _, n in VIRUS_SRAG], ["Faixa etária", "Casos"] + ["n", "%"] * (1 + len(VIRUS_SRAG)), ls,
+             ["@", INT] + [INT, PCT] * (1 + len(VIRUS_SRAG)), pct=[4 + 2 * j for j in range(1 + len(VIRUS_SRAG))], total=True)
     a.fechar()
 
-    # ---------------------------------------------------------------- janelas e atraso
+    anos = list(T["anos"])
+    a = aba("Casos por ano", "Casos de SRAG por semana de início dos sintomas, um ano por coluna",
+            "Residentes no Ceará. Para comparar a mesma semana entre os anos; o ano do informe ainda recebe fichas nas últimas semanas.", "Texto")
+    linhas = [[f"SE {s:02d}"] + [T["anos"][y].get(str(s)) for y in anos] for s in range(1, 54) if any(str(s) in T["anos"][y] for y in anos)]
+    a.tabela([], ["Semana"] + anos, linhas, ["@"] + [INT] * len(anos), congela=True)
+    a.fechar()
+
+    a = aba("Atraso de digitação", f"Quanto a contagem de quatro semanas cresceu depois de {aux['atraso_dias']} dia(s) do fim da janela",
+            "Janelas antigas: casos digitados no prazo × casos de hoje. Serve para ler as quatro últimas semanas, que ainda vão crescer.", "Texto")
+    linhas = [[se(r["fim_se"]), r["no_prazo"], r["hoje"], r["razao"] - 1] for r in T["atraso"]]
+    a.tabela([], ["Janela terminada na", "Casos digitados no prazo", "Casos hoje", "Crescimento"], linhas, ["@", INT, INT, VAR], pct=[4])
+    a.fechar()
+
     J = T["janelas_def"]
     a = aba("Janelas por região", "Casos de SRAG em três janelas de quatro semanas, com o mesmo atraso de digitação",
             f"Quatro últimas semanas: até {data(J['atual']['fim'])}, digitadas até {data(J['atual']['digitado_ate'])}. Quatro anteriores: até "
@@ -305,36 +377,9 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict) -> None:
     a.tabela([], cab, [row(r, r["sr"]) for r in T["janelas_ads"]], fm, var=[6, 7])
     a.fechar()
 
-    a = aba("Atraso de digitação", f"Quanto a contagem de quatro semanas cresceu depois de {aux['atraso_dias']} dia(s) do fim da janela",
-            "Janelas antigas: casos digitados no prazo × casos de hoje. Serve para ler as quatro últimas semanas, que ainda vão crescer.", "Texto")
-    linhas = [[se(r["fim_se"]), r["no_prazo"], r["hoje"], r["razao"] - 1] for r in T["atraso"]]
-    a.tabela([], ["Janela terminada na", "Casos digitados no prazo", "Casos hoje", "Crescimento"], linhas, ["@", INT, INT, VAR], pct=[4])
-    a.fechar()
+    # ================================================================ 3. Gravidade e óbitos
+    secao[0] = "3. Gravidade e óbitos"
 
-    # ---------------------------------------------------------------- GAL e vírus por idade e região
-    def gal_tab(nome, titulo, linhas_, cab, uso="Texto"):
-        a = aba(nome, titulo, "Residentes no Ceará, semana de coleta. Positividade = amostras com o vírus ÷ amostras analisadas da linha.", uso)
-        ls = [[r["nome"], r["amostras"], *_n_pct(r["positivas"], r["amostras"])] + sum((_n_pct(r[k], r["amostras"]) for k, _ in VIRUS_GAL), [])
-              for r in linhas_]
-        a.tabela([("", 2), ("Algum vírus", 2)] + [(n, 2) for _, n in VIRUS_GAL], [cab, "Amostras"]
-                 + ["n", "% posit."] * nv, ls, ["@", INT] + [INT, PCT] * nv, pct=[4 + 2 * j for j in range(nv)], total=linhas_[-1].get("nome") == "Ceará")
-        a.fechar()
-
-    gal_tab("GAL 4 sem por idade", f"GAL por faixa etária, {quatro}", T["gal_idade"] + [T["gal_total"]], "Faixa etária")
-    gal_tab("GAL 4 sem por região", f"GAL por região de saúde, {quatro}", T["gal_sr"] + [T["gal_total"]], "Região de saúde")
-    jan = [dict(nome=f"{lab} ({se(v['semanas'][0])} a {se(v['semanas'][-1])})", **{k: x for k, x in v.items() if k != "semanas"})
-           for k0, lab in JANELA for kk, v in T["gal_janelas"].items() if kk == k0]
-    gal_tab("GAL nas três janelas", "GAL nas três janelas de quatro semanas", jan, "Janela")
-
-    vt = T["virus_idade"] + [T["virus_total"]]
-    a = aba("SRAG vírus por idade", f"Casos de SRAG com vírus identificado por RT-PCR, por faixa etária, {quatro}",
-            "Residentes no Ceará. Com algum vírus: % dos casos da faixa. Cada vírus: % dos casos com algum vírus da faixa.", "Texto")
-    ls = [[r["nome"], r["casos"], *_n_pct(r["com_virus"], r["casos"])] + sum((_n_pct(r[k], r["com_virus"]) for k, _ in VIRUS_SRAG), []) for r in vt]
-    a.tabela([("", 2), ("Com algum vírus", 2)] + [(n, 2) for _, n in VIRUS_SRAG], ["Faixa etária", "Casos"] + ["n", "%"] * (1 + len(VIRUS_SRAG)), ls,
-             ["@", INT] + [INT, PCT] * (1 + len(VIRUS_SRAG)), pct=[4 + 2 * j for j in range(1 + len(VIRUS_SRAG))], total=True)
-    a.fechar()
-
-    # ---------------------------------------------------------------- gravidade e óbitos
     def grav_tab(nome, titulo, linhas_, rot, nomes=None):
         a = aba(nome, titulo, "% = parte de todos os casos da linha, com e sem o campo preenchido (é um piso). \"Sem inf.\" mostra quanto falta.", "Texto")
         ls = []
@@ -365,6 +410,15 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict) -> None:
              pct=[4 + 2 * j for j in range(len(CLASSE))], cinza=cinza_de(ow), total=True, congela=True)
     a.fechar()
 
+    o4 = {k: sum(obitos[w][k] for w in last4 if w in obitos) for k, _ in CLASSE}
+    no4 = sum(o4.values())
+    a = aba("Óbitos 4 sem", f"Óbitos por SRAG por classificação final, {quatro} (semana do óbito)",
+            f"Residentes no Ceará. % = parte dos {no4} óbitos das quatro semanas, que ainda recebem fichas e evoluções atrasadas.", "Texto")
+    _imagem(a, grafico([(k, n, COR_CLASSE[k], o4[k], 100 * _div(o4[k], no4) if no4 else None) for k, n in CLASSE], "Óbitos por SRAG"), 620, coluna=5)
+    a.tabela([], ["Classificação", "Óbitos", "% dos óbitos"], [[n, *_n_pct(o4[k], no4)] for k, n in CLASSE] + [["Total", no4, _div(no4, no4)]],
+             ["@", INT, PCT], pct=[3], total=True)
+    a.fechar()
+
     oi = T["obitos_idade"]
     noi = sum(r["obitos"] for r in oi)
     a = aba("Óbitos por idade", f"Óbitos por SRAG por faixa etária, {periodo} (semana do óbito)",
@@ -373,15 +427,9 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict) -> None:
              ["@", INT, PCT], pct=[3], total=True)
     a.fechar()
 
-    # ---------------------------------------------------------------- outras
-    anos = list(T["anos"])
-    a = aba("Casos por ano", "Casos de SRAG por semana de início dos sintomas, um ano por coluna",
-            "Residentes no Ceará. Para comparar a mesma semana entre os anos; o ano do informe ainda recebe fichas nas últimas semanas.", "Texto")
-    linhas = [[f"SE {s:02d}"] + [T["anos"][y].get(str(s)) for y in anos] for s in range(1, 54) if any(str(s) in T["anos"][y] for y in anos)]
-    a.tabela([], ["Semana"] + anos, linhas, ["@"] + [INT] * len(anos), congela=True)
-    a.fechar()
-
+    # ================================================================ 4. Sentinela
     if T["sentinela"]:
+        secao[0] = "4. Síndrome gripal: unidades sentinela"
         sem = {int(k): v for k, v in T["sentinela"]["semanas"].items()}
         a = aba("Sentinela por semana", f"Síndrome gripal nas unidades sentinela, {S['ano']}, por semana de início dos sintomas",
                 f"Fichas digitadas até {data(T['sentinela']['ultima_digitacao'])}. Formato provisório: a saída da sentinela ainda vai ser revista.", "Texto")
@@ -402,6 +450,15 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict) -> None:
             a.tabela([], ["Unidade", "Município", "Região de saúde", "Semana"] + [nomes.get(c, c) for c in cols], linhas, ["@"] * 4 + [INT] * len(cols), congela=True)
         a.fechar()
 
+    # ================================================================ 5. Consulta
+    secao[0] = ("5" if T["sentinela"] else "4") + ". Consulta"
+    a = aba("Números do texto", "Números que o texto do informe costuma citar",
+            "Já arredondados como aparecem no texto. A regra de cada um está na aba \"Como foi calculado\".", "Texto")
+    linhas = [[tema(k), legivel(v["o_que"]), v["texto"], v["num"], v["den"]] for k, v in numeros.items()]
+    linhas += [[tema(k), legivel(v["o_que"]), v["texto"], v["num"], v["den"]] for k, v in aux["numeros"].items()]
+    a.tabela([], ["Tema", "O que é", "Como aparece no texto", "Numerador", "Denominador"], linhas, ["@", "@", "@", INT, INT], congela=True, direita=[3])
+    a.fechar()
+
     a = aba("Municípios", f"Os {len(T['municipios'])} municípios: casos de SRAG no período e nas quatro últimas semanas",
             f"Período: {periodo}. Quatro últimas semanas: {quatro}. Município de residência.", "Consulta")
     a.tabela([], ["Código IBGE", "Município", "Área descentralizada", "Região de saúde", "População", "Casos no período", "Casos nas 4 semanas"],
@@ -419,7 +476,7 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict) -> None:
                 c.alignment = Alignment(wrap_text=True, vertical="top")
     a.fechar()
 
-    # ---------------------------------------------------------------- sumário (primeira aba)
+    # ================================================================ sumário (primeira aba), por seção
     ws = wb.create_sheet(SUM, 0)
     ws.sheet_view.showGridLines = False
     ws["A1"] = f"Informe de vírus respiratórios nº {S['numero']} — {se(S['ano'] * 100 + S['se'])}"
@@ -430,19 +487,26 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict) -> None:
     for k, lab in enumerate(["Aba (clique para abrir)", "O que tem", "Uso"], 1):
         c = ws.cell(r, k, lab)
         c.fill, c.font = PatternFill("solid", fgColor=AZUL), Font(bold=True, color="FFFFFF")
-    for i, (nome, titulo, uso) in enumerate(sumario):
+    atual = None
+    for sec, nome, titulo, uso in sumario:
+        if sec != atual:
+            atual = sec
+            r += 1
+            for k in (1, 2, 3):
+                ws.cell(r, k).fill = PatternFill("solid", fgColor=AZUL_CLARO)
+            ws.cell(r, 1, sec).font = Font(bold=True, color=AZUL)
         r += 1
         c = ws.cell(r, 1, nome)
         c.hyperlink, c.style = Hyperlink(ref=c.coordinate, location=f"'{nome}'!A1"), "Hyperlink"
+        c.alignment = Alignment(indent=1)
         ws.cell(r, 2, titulo)
         ws.cell(r, 3, uso)
         for k in (1, 2, 3):
             ws.cell(r, k).border = Border(bottom=_fina)
-            if i % 2:
-                ws.cell(r, k).fill = PatternFill("solid", fgColor=ZEBRA)
     r += 2
     ws.cell(r, 1, "Como ler").font = Font(bold=True, color=AZUL)
-    for t in ("Linhas em cinza e itálico: as quatro últimas semanas, que ainda recebem fichas e resultados atrasados.",
+    for t in ("As seções seguem a ordem do informe. Nas abas Fig 1 a Fig 6, a figura desta rodada vem em cima e a tabela dela embaixo.",
+              "Linhas em cinza e itálico: as quatro últimas semanas, que ainda recebem fichas e resultados atrasados.",
               "O subtítulo de cada aba diz sobre que total cada % foi calculada.",
               "Cor nas %: quanto mais escura, maior a % naquela coluna. Cada coluna tem a própria escala: a mesma cor em duas colunas não quer dizer a mesma %.",
               "Variação: laranja = aumento, azul = queda, branco = sem mudança.",
@@ -451,7 +515,7 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict) -> None:
               "Os arquivos .json têm o mesmo conteúdo, para outro programa ler."):
         r += 1
         ws.cell(r, 1, "• " + t)
-    ws.column_dimensions["A"].width, ws.column_dimensions["B"].width, ws.column_dimensions["C"].width = 30, 95, 14
+    ws.column_dimensions["A"].width, ws.column_dimensions["B"].width, ws.column_dimensions["C"].width = 32, 95, 14
     ws.page_setup.orientation, ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = "landscape", 1, 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     wb.active = 0

@@ -165,8 +165,8 @@ def main() -> int:
 
         original = rodar_informe.planilha.gravar
 
-        def planilha_que_vaza(destino, numeros, series, aux):
-            original(destino, numeros, series, aux)
+        def planilha_que_vaza(destino, numeros, series, aux, figuras_png=None):
+            original(destino, numeros, series, aux, figuras_png)
             na_planilha(destino.parent, cpf)
 
         rodar_informe.planilha.gravar = planilha_que_vaza
@@ -307,6 +307,55 @@ def main() -> int:
         sem_cinza = [ws.title for ws in wb.worksheets if ws.title.startswith(("Fig 1", "Fig 3", "Óbitos por semana"))
                      and not any(c.fill.fgColor.rgb in ("00E7E6E6", "FFE7E6E6") for row in ws.iter_rows(min_row=7) for c in row[:1])]
         confere(not sem_cinza, f"T55 planilha: as quatro últimas semanas em cinza nas abas por semana (sem cinza: {sem_cinza})")
+        ORDEM = ["Sumário", "Fig 1 GAL positividade", "Fig 2 GAL entre positivas", "GAL nas três janelas", "GAL 4 sem por idade", "GAL 4 sem por região",
+                 "Fig 3 SRAG classificação", "SRAG classificação 4 sem", "Fig 4 SRAG vírus", "SRAG vírus 4 sem", "Fig 5 Idade e sexo",
+                 "Fig 6 Municípios 4 sem", "SRAG vírus por idade", "Casos por ano", "Atraso de digitação", "Janelas por região",
+                 "Gravidade por classificação", "Gravidade por idade", "Óbitos por semana", "Óbitos 4 sem", "Óbitos por idade",
+                 "Sentinela por semana", "Sentinela por unidade", "Números do texto", "Municípios", "Como foi calculado"]
+        secoes = [c.value for c in wb["Sumário"]["A"] if c.value and str(c.value)[:2] in ("1.", "2.", "3.", "4.", "5.")]
+        confere(wb.sheetnames == ORDEM and len(secoes) == 5, f"T56 planilha: abas na ordem do informe e sumário em {len(secoes)} seções")
+
+        def imagens_por_aba(xlsx: Path) -> dict[str, list[bytes]]:
+            import posixpath
+            import xml.etree.ElementTree as ET
+            import zipfile
+            R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+            z = zipfile.ZipFile(xlsx)
+
+            def rels(parte: str) -> dict[str, str]:
+                d, f = posixpath.split(parte)
+                nome = posixpath.join(d, "_rels", f + ".rels")
+                if nome not in z.namelist():
+                    return {}
+                alvo = lambda g: g[1:] if g.startswith("/") else posixpath.normpath(posixpath.join(d, g))      # alvo absoluto ou relativo
+                return {r.get("Id"): alvo(r.get("Target")) for r in ET.fromstring(z.read(nome))}
+            wr = rels("xl/workbook.xml")
+            out = {}
+            for s in ET.fromstring(z.read("xl/workbook.xml")).iter("{http://schemas.openxmlformats.org/spreadsheetml/2006/main}sheet"):
+                folha = wr[s.get(R + "id")]
+                out[s.get("name")] = [z.read(img) for dr in rels(folha).values() if "drawing" in dr for img in rels(dr).values()]
+            return out
+        figs = imagens_por_aba(d11 / "tabelas_do_informe.xlsx")
+        ok_fig = all(figs[n] == [(d11 / f"figura_{i}.png").read_bytes()] for i, n in enumerate(ORDEM[1:3] + [ORDEM[6], ORDEM[8], ORDEM[10], ORDEM[11]], 1))
+        from nucleo import planilha as pl
+        ok_graf = []
+        for nome, lista, cores, eixo in (("SRAG classificação 4 sem", pl.CLASSE, pl.COR_CLASSE, "Casos de SRAG"),
+                                         ("SRAG vírus 4 sem", pl.VIRUS_SRAG, pl.COR_VIRUS, "Casos de SRAG com o vírus"),
+                                         ("Óbitos 4 sem", pl.CLASSE, pl.COR_CLASSE, "Óbitos por SRAG")):
+            linhas = {r[0]: r[1:3] for r in wb[nome].iter_rows(min_row=6, values_only=True) if r[0] and isinstance(r[1], int)}
+            itens = [(k, n, cores[k], linhas[n][0], 100 * linhas[n][1] if linhas[n][1] is not None else None) for k, n in lista]
+            ok_graf.append(figs[nome] == [pl.grafico(itens, eixo)])
+        semimg = [n for n in ORDEM if n not in (ORDEM[1:3] + [ORDEM[6], ORDEM[7], ORDEM[8], ORDEM[9], ORDEM[10], ORDEM[11], ORDEM[19]]) and figs.get(n)]
+        confere(ok_fig and all(ok_graf) and not semimg,
+                "T57 planilha: abas Fig 1 a 6 com a figura da rodada (PNG idêntico ao figura_N.png); abas das quatro semanas com o gráfico refeito da própria tabela; nenhuma imagem nas outras")
+        from nucleo import figuras as fg
+        sv = fg.barras([("a", "A", "#000", 7, 50.0), ("b", "B", "#000", 0, 0.0), ("c", "C", "#000", 12, None)], "x")
+        x0 = float(re.search(r'data-x0="([\d.]+)"', sv).group(1))
+        barras_ = re.findall(r'data-k="(\w)" data-v="(\d+)" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"', sv)
+        pw, xm = float(re.search(r'data-pw="([\d.]+)"', sv).group(1)), int(re.search(r'data-xmax="(\d+)"', sv).group(1))
+        confere([(k, int(v)) for k, v, *_ in barras_] == [("a", 7), ("c", 12)] and all(abs(float(x) - x0) < 1e-6 and abs(float(w) - pw * int(v) / xm) < 1e-2
+                for _, v, x, w in barras_) and 'data-tick="0"' in sv,
+                "T58 gráfico de barras: cada barra começa no zero do eixo e tem o comprimento do valor; zero não desenha barra")
         wb.close()
         internos = re.findall(r"\be\d+\.|\b[ED]\d{1,3}\b|\b[a-z]\d{2}[a-z]?_[a-z]|casos_b|\"est\"", textos)
         n11 = json.loads((d11 / "numeros.json").read_text(encoding="utf-8"))

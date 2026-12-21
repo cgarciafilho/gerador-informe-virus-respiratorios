@@ -89,24 +89,27 @@ Todo eixo de valor começa no zero. A faixa sombreada no fim das figuras por sem
 sujeitas a atraso de digitação e de liberação. As imagens são desenhadas pelo próprio programa, com a fonte que vem na
 pasta `app/fontes/`, e saem iguais em qualquer computador.
 
-Abas da planilha `tabelas_do_informe.xlsx`:
+Abas da planilha `tabelas_do_informe.xlsx`, na ordem do informe (o sumário as agrupa nestas seções):
 
-| Aba | O que tem |
-|---|---|
-| Sumário | link para cada aba, datas de corte e como ler |
-| Números do texto | números que o texto costuma citar, arredondados como no texto, com numerador e denominador |
-| Fig 1 a Fig 6 | a tabela de cada figura: GAL (positividade e vírus entre as positivas), SRAG por classificação, vírus por RT-PCR, idade e sexo, municípios |
-| Últimas 4 semanas | classificação, vírus por RT-PCR, GAL e óbitos das quatro últimas semanas, com % |
-| Janelas por região | casos das quatro últimas semanas, das quatro anteriores e das mesmas semanas do ano anterior, por região de saúde e área descentralizada, com variação % e população |
-| Atraso de digitação | quanto a contagem de quatro semanas cresceu depois do prazo, em 13 janelas antigas |
-| GAL 4 sem por idade, por região; GAL nas três janelas | amostras, positividade geral e de cada vírus |
-| SRAG vírus por idade | quatro últimas semanas: casos, com algum vírus e cada vírus por RT-PCR |
-| Gravidade por classificação, por idade | período: UTI, ventilação e evolução, com a parte sem informação |
-| Óbitos por semana, por idade | óbitos por SRAG pela semana do óbito |
-| Casos por ano | casos de SRAG por semana, um ano por coluna |
-| Sentinela por semana, por unidade | fichas de síndrome gripal das unidades sentinela no ano (formato provisório) |
-| Municípios | os 184 municípios: casos do período e das quatro semanas, com a população |
-| Como foi calculado | chave e regra do numerador e do denominador de cada número |
+| Seção | Aba | O que tem |
+|---|---|---|
+| | Sumário | link para cada aba, datas de corte e como ler |
+| 1. GAL | Fig 1 GAL positividade, Fig 2 GAL entre positivas | a figura da rodada e, embaixo, a tabela dela, por semana |
+| | GAL nas três janelas | quatro últimas semanas, quatro anteriores e mesmas semanas do ano anterior: amostras, positividade geral e de cada vírus |
+| | GAL 4 sem por idade, por região | o mesmo, nas quatro últimas semanas, por faixa etária e por região de saúde |
+| 2. SRAG | Fig 3 SRAG classificação, Fig 4 SRAG vírus | a figura e a tabela por semana |
+| | SRAG classificação 4 sem, SRAG vírus 4 sem | as quatro últimas semanas, com % e gráfico de barras |
+| | Fig 5 Idade e sexo, Fig 6 Municípios 4 sem | a figura e a tabela das quatro semanas |
+| | SRAG vírus por idade | quatro últimas semanas: casos, com algum vírus e cada vírus por RT-PCR |
+| | Casos por ano | casos de SRAG por semana, um ano por coluna |
+| | Atraso de digitação | quanto a contagem de quatro semanas cresceu depois do prazo, em 13 janelas antigas |
+| | Janelas por região | casos nas três janelas por região de saúde e área descentralizada, com variação % e população |
+| 3. Gravidade e óbitos | Gravidade por classificação, por idade | período: UTI, ventilação e evolução, com a parte sem informação |
+| | Óbitos por semana, Óbitos 4 sem, Óbitos por idade | óbitos por SRAG pela semana do óbito; as quatro últimas semanas com gráfico |
+| 4. Sentinela | Sentinela por semana, por unidade | fichas de síndrome gripal das unidades sentinela no ano (formato provisório; só com `--sentinela`) |
+| Consulta | Números do texto, Municípios, Como foi calculado | números do texto com numerador e denominador; os 184 municípios; a regra de cada número |
+
+Os gráficos e as figuras entram na planilha como imagem, desenhados pelo próprio programa (as figuras são os mesmos `figura_N.png`).
 
 As três janelas de quatro semanas são contadas com o mesmo atraso de digitação (o do próprio informe): a contagem de hoje
 de uma janela antiga já recebeu fichas atrasadas e não se compara com a de uma janela recente. Internação em UTI,

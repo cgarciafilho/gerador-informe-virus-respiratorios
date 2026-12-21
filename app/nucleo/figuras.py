@@ -170,3 +170,28 @@ def desenhar(S: dict, sizes: dict[int, int]) -> dict[int, str]:
         4: weekly(weeks, [(k, n, c, {w: vi[w][k] for w in weeks}) for k, n, c in SRAG_VIRUS], sizes[4], "Vírus identificados"),
         5: age_sex(S["idade"], sizes[5]),
         6: city_map(S["mun"], S["top10"], S["nomes"], dict(zip(reg["cod_mun_res"], reg["sr"])), sizes[6])}
+
+
+def barras(itens, xtitle, w=760, ordenar=False):
+    """Horizontal bars from zero, one per category: itens = [(key, name, color, n, pct or None)]; label "n (pct%)".
+    Used in the workbook's four-week sheets. Each bar carries data-k and data-v, and the root the axis geometry."""
+    if ordenar:
+        itens = sorted(itens, key=lambda t: -t[3])
+    L, R, T, row = 190, 110, 10, 30
+    h = T + row * len(itens) + 44
+    pw = w - L - R
+    xmax, step = nice(max([t[3] for t in itens] + [1]))
+    x = lambda v: L + pw * v / xmax
+    s = []
+    for v in range(0, xmax + 1, step):
+        s.append(f'<line x1="{x(v):.1f}" x2="{x(v):.1f}" y1="{T}" y2="{T + row * len(itens)}" stroke="{"#444" if v == 0 else "#e2e4e7"}"/>'
+                 f'<text x="{x(v):.1f}" y="{T + row * len(itens) + 16}" text-anchor="middle" font-size="12" data-tick="{v}">{br(v)}</text>')
+    for i, (key, name, color, n, pct) in enumerate(itens):
+        yy = T + i * row
+        s.append(f'<text x="{L - 8}" y="{yy + row / 2 + 5:.1f}" text-anchor="end">{escape(name)}</text>')
+        if n:
+            s.append(f'<rect class="m" data-k="{key}" data-v="{n}" x="{x(0):.2f}" y="{yy + 5}" width="{x(n) - x(0):.3f}" height="{row - 10}" fill="{color}" stroke="#999" stroke-width=".4"/>')
+        lab = br(n) + (f" ({br(pct, 1)}%)" if pct is not None else "")
+        s.append(f'<text x="{x(n) + 6:.1f}" y="{yy + row / 2 + 5:.1f}">{lab}</text>')
+    s.append(f'<text x="{L + pw / 2:.1f}" y="{h - 6}" text-anchor="middle">{escape(xtitle)}</text>')
+    return svg(w, h, "".join(s), f'data-x0="{L}" data-xmax="{xmax}" data-pw="{pw}"')
