@@ -21,7 +21,6 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 from . import figuras, imagem
 
 NOME = "tabelas_do_informe.xlsx"
-ESTILO_GRAFICO = "B"            # gráfico das abas das quatro semanas: A (uma cor, do maior para o menor) ou B (cores das figuras, ordem fixa)
 
 VIRUS_GAL = [("flu_a", "Influenza A"), ("flu_b", "Influenza B"), ("sars2", "SARS-CoV-2"), ("vsr", "VSR"), ("rino", "Rinovírus"),
              ("adeno", "Adenovírus"), ("mpv", "Metapneumovírus")]
@@ -201,10 +200,8 @@ def _imagem(a: "Aba", dados: bytes, largura: int, coluna: int | None = None) -> 
 
 
 def grafico(itens: list[tuple[str, str, str, int, float | None]], eixo: str) -> bytes:
-    """Barras das abas das quatro semanas, no estilo escolhido (A: uma cor, do maior para o menor; B: cores das figuras, ordem fixa)."""
-    if ESTILO_GRAFICO == "A":
-        itens = [(k, n, "#2e75b6", v, p) for k, n, _, v, p in itens]
-    return imagem.png(figuras.barras(itens, eixo, ordenar=ESTILO_GRAFICO == "A"))
+    """Barras das abas das quatro semanas: cores das figuras do informe, do maior para o menor (usuário, 21/12; empate na ordem das figuras)."""
+    return imagem.png(figuras.barras(itens, eixo, ordenar=True))
 
 
 COR_CLASSE = {k: c for k, _, c in figuras.CLASSE}

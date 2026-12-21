@@ -30,7 +30,7 @@ from nucleo import calculo, complemento, figuras, imagem, juncao, planilha, prep
 from nucleo.calculo import Parou
 
 warnings.simplefilter("ignore", pd.errors.PerformanceWarning)
-VERSAO = "0.4.1"
+VERSAO = "0.4.2"
 ALTURAS = {1: 403, 2: 403, 3: 299, 4: 299, 5: 427, 6: 495}     # altura de cada figura em px (largura 1000; Figura 5, 690)
 SRAG_COLUNAS = {"DT_SIN_PRI", "DT_NOTIFIC", "DT_DIGITA", "SG_UF", "CO_MUN_RES", "CLASSI_FIN", "CS_SEXO", "NU_IDADE_N", "TP_IDADE",
                 "PCR_SARS2", "AN_SARS2", "PCR_FLUASU", "TP_FLU_PCR", "TP_FLU_AN", "PCR_FLUBLI", "PCR_VSR", "AN_VSR", "PCR_RINO",

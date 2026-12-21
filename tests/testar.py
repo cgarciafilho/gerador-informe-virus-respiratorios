@@ -356,6 +356,19 @@ def main() -> int:
         confere([(k, int(v)) for k, v, *_ in barras_] == [("a", 7), ("c", 12)] and all(abs(float(x) - x0) < 1e-6 and abs(float(w) - pw * int(v) / xm) < 1e-2
                 for _, v, x, w in barras_) and 'data-tick="0"' in sv,
                 "T58 gráfico de barras: cada barra começa no zero do eixo e tem o comprimento do valor; zero não desenha barra")
+        ordem = []
+        for nome, lista, cores in (("SRAG classificação 4 sem", pl.CLASSE, pl.COR_CLASSE), ("SRAG vírus 4 sem", pl.VIRUS_SRAG, pl.COR_VIRUS),
+                                   ("Óbitos 4 sem", pl.CLASSE, pl.COR_CLASSE)):
+            linhas = {r[0]: r[1] for r in wb[nome].iter_rows(min_row=6, values_only=True) if r[0] and isinstance(r[1], int)}
+            sv = fg.barras([(k, n, cores[k], linhas[n], None) for k, n in lista], "x", ordenar=True)
+            ks = re.findall(r'<text[^>]*>([^<]+)</text>', sv)
+            nomes_ = [n for n in ks if n in dict(lista).values()]
+            vals = [linhas[n] for n in nomes_]
+            pos = [[k for k, n in lista].index(dict((n, k) for k, n in lista)[x]) for x in nomes_]
+            ok = len(nomes_) == len(lista) and all(vals[i] > vals[i + 1] or (vals[i] == vals[i + 1] and pos[i] < pos[i + 1]) for i in range(len(vals) - 1))
+            cor_ok = all(re.search(rf'data-k="{k}" data-v="\d+"[^>]*fill="{re.escape(cores[k])}"', sv) for k, _ in lista if linhas[dict(lista)[k]])
+            ordem.append(ok and cor_ok)
+        confere(all(ordem), "T59 gráficos das quatro semanas: do maior para o menor (empate na ordem das figuras), cada barra com a cor da figura")
         wb.close()
         internos = re.findall(r"\be\d+\.|\b[ED]\d{1,3}\b|\b[a-z]\d{2}[a-z]?_[a-z]|casos_b|\"est\"", textos)
         n11 = json.loads((d11 / "numeros.json").read_text(encoding="utf-8"))
