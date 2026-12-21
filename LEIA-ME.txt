@@ -4,9 +4,9 @@ GERADOR DO INFORME DE VÍRUS RESPIRATÓRIOS — versão @VERSAO@
 O QUE FAZ
 Lê as exportações do SIVEP-Gripe e do GAL como elas saem dos sistemas e grava, para o informe semanal:
   - as seis figuras (imagens .png, para colar no documento, e .svg, o desenho que amplia sem perder qualidade);
-  - uma planilha com os números que o texto cita (cada um com numerador, denominador e a regra) e as séries das figuras;
-  - uma planilha de tabelas auxiliares (regiões de saúde, áreas descentralizadas, municípios, idade, gravidade,
-    óbitos, unidades sentinela);
+  - uma planilha para quem redige o informe (tabelas_do_informe.xlsx): sumário com links, uma aba por figura, resumo
+    das quatro últimas semanas, regiões de saúde, áreas descentralizadas, municípios, idade, gravidade, óbitos e
+    unidades sentinela, com número e % lado a lado, e a regra de cada número na última aba;
   - um registro do que foi lido e conferido.
 A montagem do documento e o texto continuam com a equipe.
 
@@ -61,9 +61,10 @@ O QUE SAI (18 arquivos, só contagens)
        6  casos de SRAG das últimas quatro semanas por município de residência, com os dez municípios com mais casos
      Todo eixo de valor começa no zero. A faixa sombreada no fim das figuras por semana marca as quatro últimas
      semanas, ainda sujeitas a atraso de digitação e de liberação.
-  numeros_e_series.xlsx        aba "numeros": cada número com numerador, denominador e regra; uma aba por série
-  tabelas_auxiliares.xlsx      uma aba por tabela
-  numeros.json, series.json, tabelas_auxiliares.json   o mesmo conteúdo das planilhas, para outro programa ler
+  tabelas_do_informe.xlsx      comece pela aba "Sumário": cada linha leva a uma aba; em cada aba, "voltar ao sumário"
+                               volta. O subtítulo de cada aba diz sobre que total cada % foi calculada. Linhas em cinza:
+                               as quatro últimas semanas. Cor nas %: mais escura = maior, naquela coluna.
+  numeros.json, series.json, tabelas_auxiliares.json   os números da planilha, para outro programa ler
   registro.txt                 o que foi lido e conferido, só com contagens (é o arquivo a enviar se algo parecer errado)
   A unidade sentinela aparece pelo nome do município e, quando o município tem mais de uma unidade no arquivo, com
   letra (A, B, C) na ordem crescente do código da unidade. A letra de uma unidade muda se outra unidade do mesmo
@@ -82,7 +83,7 @@ REGRAS DE CONTAGEM
   Internação em UTI, ventilação e óbito são calculados sobre todos os casos, com e sem o campo preenchido: são um piso.
   As três janelas de quatro semanas das tabelas auxiliares (as últimas quatro, as quatro anteriores e as mesmas do
     ano anterior) são contadas com o mesmo atraso de digitação, para poderem ser comparadas.
-  A regra de cada número está escrita ao lado dele na planilha.
+  A regra de cada número está na aba "Como foi calculado" da planilha.
 
 DADOS DE PACIENTES
   As saídas só têm contagens. Depois de gravar, o programa abre as próprias saídas e procura qualquer sequência de 8

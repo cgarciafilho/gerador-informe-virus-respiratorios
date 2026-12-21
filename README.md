@@ -23,8 +23,9 @@ O programa guarda, na própria pasta, o acumulado do GAL das edições anteriore
 ## O que sai
 
 - as seis figuras do informe, em PNG e SVG;
-- uma planilha com os números que o texto costuma citar e com a série de cada figura;
-- as tabelas auxiliares (regiões de saúde, áreas descentralizadas, municípios, idade, gravidade, óbitos, sentinela);
+- uma planilha para quem redige (`tabelas_do_informe.xlsx`): sumário com links, uma aba por figura, resumo das quatro
+  últimas semanas e as tabelas auxiliares (regiões de saúde, áreas descentralizadas, municípios, idade, gravidade, óbitos,
+  sentinela), com número e % lado a lado;
 - um registro da rodada, só com contagens, e a lista do que conferir.
 
 O programa não gera o documento do informe (`.pptx`): entrega as imagens e os números, e a equipe monta e redige no
@@ -64,11 +65,13 @@ As duas últimas opções são para as tabelas auxiliares e podem faltar (o regi
 `--ate` é a última data de digitação aceita no SIVEP-Gripe e `--ate-gal` a última data de liberação aceita no GAL. Saem,
 em `trabalho/saida/informe_<número>_<data>/`:
 
-- `numeros.json`, `series.json` e `numeros_e_series.xlsx` (uma aba de números, com numerador, denominador e a regra de cada
-  um, e uma aba por série);
+- `numeros.json` e `series.json` (números do texto, com numerador, denominador e regra, e as séries das figuras);
 - `figura_1` a `figura_6`, cada uma em `.png` (para colar no documento) e em `.svg` (o desenho, que amplia sem perder
   qualidade);
-- `tabelas_auxiliares.xlsx` (uma aba por tabela) e `tabelas_auxiliares.json` (as mesmas tabelas, para programa ler);
+- `tabelas_auxiliares.json` (as tabelas auxiliares, para programa ler);
+- `tabelas_do_informe.xlsx`, feita só a partir desses três `.json`: sumário com links (e "voltar ao sumário" em cada aba),
+  nomes por extenso, número e % lado a lado com o denominador no subtítulo, as quatro últimas semanas em cinza, total em
+  negrito e escala de cor por coluna nas %; a regra de cada número na aba "Como foi calculado";
 - `registro.txt`, com o que foi lido e o que foi conferido.
 
 Só contagens.
@@ -86,20 +89,24 @@ Todo eixo de valor começa no zero. A faixa sombreada no fim das figuras por sem
 sujeitas a atraso de digitação e de liberação. As imagens são desenhadas pelo próprio programa, com a fonte que vem na
 pasta `app/fontes/`, e saem iguais em qualquer computador.
 
-Tabelas auxiliares (abas da planilha):
+Abas da planilha `tabelas_do_informe.xlsx`:
 
 | Aba | O que tem |
 |---|---|
-| `numeros` | números que o texto costuma citar, com numerador, denominador e regra |
-| `casos_por_ano` | casos de SRAG por semana, um ano por coluna |
-| `janelas` | casos das quatro últimas semanas, das quatro anteriores e das mesmas semanas do ano anterior, por região de saúde e área descentralizada, com a população |
-| `atraso` | quanto a contagem de quatro semanas cresceu depois do prazo, em 13 janelas antigas |
-| `gal_idade`, `gal_regiao`, `gal_janelas` | GAL, quatro últimas semanas: amostras, positivas e cada vírus, por idade e por região; e os mesmos vírus nas três janelas |
-| `virus_idade` | SRAG das quatro últimas semanas: casos, com algum vírus e cada vírus por RT-PCR, por idade |
-| `gravidade_classificacao`, `gravidade_idade` | SRAG do período: UTI, ventilação e óbito |
-| `obitos_semana`, `obitos_idade` | óbitos por SRAG pela semana do óbito |
-| `sentinela_semana`, `sentinela_unidade` | fichas de síndrome gripal das unidades sentinela no ano: total, analisadas, positivas e cada vírus |
-| `municipios` | os 184 municípios: casos do período e das quatro semanas, com a população |
+| Sumário | link para cada aba, datas de corte e como ler |
+| Números do texto | números que o texto costuma citar, arredondados como no texto, com numerador e denominador |
+| Fig 1 a Fig 6 | a tabela de cada figura: GAL (positividade e vírus entre as positivas), SRAG por classificação, vírus por RT-PCR, idade e sexo, municípios |
+| Últimas 4 semanas | classificação, vírus por RT-PCR, GAL e óbitos das quatro últimas semanas, com % |
+| Janelas por região | casos das quatro últimas semanas, das quatro anteriores e das mesmas semanas do ano anterior, por região de saúde e área descentralizada, com variação % e população |
+| Atraso de digitação | quanto a contagem de quatro semanas cresceu depois do prazo, em 13 janelas antigas |
+| GAL 4 sem por idade, por região; GAL nas três janelas | amostras, positividade geral e de cada vírus |
+| SRAG vírus por idade | quatro últimas semanas: casos, com algum vírus e cada vírus por RT-PCR |
+| Gravidade por classificação, por idade | período: UTI, ventilação e evolução, com a parte sem informação |
+| Óbitos por semana, por idade | óbitos por SRAG pela semana do óbito |
+| Casos por ano | casos de SRAG por semana, um ano por coluna |
+| Sentinela por semana, por unidade | fichas de síndrome gripal das unidades sentinela no ano (formato provisório) |
+| Municípios | os 184 municípios: casos do período e das quatro semanas, com a população |
+| Como foi calculado | chave e regra do numerador e do denominador de cada número |
 
 As três janelas de quatro semanas são contadas com o mesmo atraso de digitação (o do próprio informe): a contagem de hoje
 de uma janela antiga já recebeu fichas atrasadas e não se compara com a de uma janela recente. Internação em UTI,

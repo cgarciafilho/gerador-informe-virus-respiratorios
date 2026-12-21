@@ -90,14 +90,14 @@ def main() -> int:
         saida = tmp / "a" / "saida" / "informe_30_2026-12-16"
         textos = "".join(p.read_text(encoding="utf-8") for p in saida.glob("*") if p.suffix in (".json", ".txt"))
         from openpyxl import load_workbook
-        wb = load_workbook(saida / "numeros_e_series.xlsx", read_only=True)
+        wb = load_workbook(saida / "tabelas_do_informe.xlsx", read_only=True)
         textos += " ".join(str(c) for ws in wb.worksheets for row in ws.iter_rows(values_only=True) for c in row if c is not None)
         achados = re.findall(r"INVENTADA|FICTICIA|SINTETICA|IMAGINARIA|(?<![\d.,])(?:\d{11}|\d{15}|9\d{8})(?![\d.,])", textos)
         confere(not achados, f"T17 saídas sem nome, CPF, CNS ou número de requisição (padrões achados: {len(achados)})")
         confere(bool(re.search(r"(?<![\d.,])\d{11}(?![\d.,])", "cpf 12345678901 x")) and not re.search(r"(?<![\d.,])\d{11}(?![\d.,])", "49.55653343669"),
                 "T17b o padrão de CPF pega um número de 11 dígitos e não pega casas decimais")
-        confere(sorted(p.name for p in saida.iterdir()) == sorted(rodar_informe.saidas.PREVISTOS) and len(rodar_informe.saidas.PREVISTOS) == 18,
-                "T18 só os arquivos previstos na saída: números, séries, duas planilhas, tabelas auxiliares, registro e seis figuras em SVG e PNG")
+        confere(sorted(p.name for p in saida.iterdir()) == sorted(rodar_informe.saidas.PREVISTOS) and len(rodar_informe.saidas.PREVISTOS) == 17,
+                "T18 só os arquivos previstos na saída: números, séries, tabelas auxiliares, uma planilha, registro e seis figuras em SVG e PNG")
         rc8, _ = rodar(tmp / "f", srag, gal, "--saida", str(tmp / "fora"))
         confere(rc8 == 0 and (tmp / "fora" / "informe_30_2026-12-16" / "numeros.json").is_file() and not (tmp / "f" / "saida").exists(),
                 "T19 --saida leva as saídas para outra pasta")
@@ -133,9 +133,9 @@ def main() -> int:
 
         def na_planilha(d: Path, valor) -> None:
             from openpyxl import load_workbook
-            wb = load_workbook(d / "numeros_e_series.xlsx")
+            wb = load_workbook(d / "tabelas_do_informe.xlsx")
             wb.create_sheet("plantado").append(["x", valor])
-            wb.save(d / "numeros_e_series.xlsx")
+            wb.save(d / "tabelas_do_informe.xlsx")
 
         def no_registro(d: Path, texto: str) -> None:
             with open(d / "registro.txt", "a", encoding="utf-8") as fh:
@@ -163,17 +163,17 @@ def main() -> int:
                         + plantar("msg_nome", lambda d: na_planilha(d, nome)))
         confere(bool(msgs) and all(v not in msgs for v in (req, cpf, nome)), "T29 as mensagens não repetem o valor achado")
 
-        original = rodar_informe.planilha
+        original = rodar_informe.planilha.gravar
 
-        def planilha_que_vaza(destino, numeros, series):
-            original(destino, numeros, series)
+        def planilha_que_vaza(destino, numeros, series, aux):
+            original(destino, numeros, series, aux)
             na_planilha(destino.parent, cpf)
 
-        rodar_informe.planilha = planilha_que_vaza
+        rodar_informe.planilha.gravar = planilha_que_vaza
         try:
             rc9, txt9 = rodar(tmp / "g", srag, gal)
         finally:
-            rodar_informe.planilha = original
+            rodar_informe.planilha.gravar = original
         sobrou = [q.name for q in (tmp / "g" / "saida").rglob("*") if q.is_file()]
         confere(rc9 == 1 and "PAROU" in txt9 and "apagadas" in txt9 and cpf not in txt9 and not sobrou,
                 f"T30 vazamento forçado numa rodada inteira (CPF na planilha): para, não mostra o valor e não sobra saída (arquivos: {len(sobrou)})")
@@ -268,20 +268,20 @@ def main() -> int:
                 and sum(U.values()) == esg["fichas"],
                 "T44 sentinela por unidade: município e letra pela ordem do código entre as unidades do arquivo (a de Sobral sem ficha em 2026 fica com o A); soma = total")
         from openpyxl import load_workbook
-        wb = load_workbook(d11 / "tabelas_auxiliares.xlsx", read_only=True)
+        wb = load_workbook(d11 / "tabelas_do_informe.xlsx", read_only=True)
         celulas = " ".join(str(c) for ws in wb.worksheets for linha in ws.iter_rows(values_only=True) for c in linha if c is not None)
         abas = [ws.title for ws in wb.worksheets]
         wb.close()
         tudo11 = celulas + (d11 / "tabelas_auxiliares.json").read_text(encoding="utf-8") + (d11 / "registro.txt").read_text(encoding="utf-8")
         import re
         soltos = set(re.findall(r"(?<![\d.,])\d+(?![\d])", tudo11))      # números inteiros como aparecem; casa decimal (33,3333333) não é código
-        confere(not any(u in soltos for u in inventar.UNIDADES) and "49" in soltos and "sentinela_unidade" in abas and "casos_por_ano" in abas,
+        confere(not any(u in soltos for u in inventar.UNIDADES) and "49" in soltos and "Sentinela por unidade" in abas and "Casos por ano" in abas,
                 "T45 nenhum código de unidade nas tabelas auxiliares, na planilha nem no registro")
 
         def unidade_na_planilha(d: Path) -> None:
-            wb = load_workbook(d / "tabelas_auxiliares.xlsx")
-            wb["sentinela_unidade"]["A2"] = "unidade 1111111"
-            wb.save(d / "tabelas_auxiliares.xlsx")
+            wb = load_workbook(d / "tabelas_do_informe.xlsx")
+            wb["Sentinela por unidade"]["A2"] = "unidade 1111111"
+            wb.save(d / "tabelas_do_informe.xlsx")
 
         dp = tmp / "plantado" / "unidade"
         shutil.copytree(d11, dp)
@@ -298,8 +298,15 @@ def main() -> int:
         import datetime as dt
         textos = "".join((d11 / f).read_text(encoding="utf-8") for f in ("numeros.json", "series.json", "tabelas_auxiliares.json", "registro.txt"))
         textos += "".join((d11 / f"figura_{i}.svg").read_text(encoding="utf-8") for i in range(1, 7)) + celulas
-        wb = load_workbook(d11 / "numeros_e_series.xlsx", read_only=True)
-        textos += " ".join(str(c) for ws in wb.worksheets for linha in ws.iter_rows(values_only=True) for c in linha if c is not None)
+        wb = load_workbook(d11 / "tabelas_do_informe.xlsx")
+        alvos = [c.hyperlink.location for c in wb["Sumário"]["A"] if c.hyperlink]
+        nomes_alvo = [a.split("!")[0].strip("'#") for a in alvos]
+        volta = all(ws["A3"].hyperlink is not None and ws["A3"].hyperlink.location == "'Sumário'!A1" for ws in wb.worksheets[1:])
+        confere(wb.sheetnames[0] == "Sumário" and sorted(nomes_alvo) == sorted(wb.sheetnames[1:]) and volta,
+                f"T54 planilha: sumário na primeira aba com um link para cada uma das outras {len(wb.sheetnames) - 1} abas, e cada aba com link de volta")
+        sem_cinza = [ws.title for ws in wb.worksheets if ws.title.startswith(("Fig 1", "Fig 3", "Óbitos por semana"))
+                     and not any(c.fill.fgColor.rgb in ("00E7E6E6", "FFE7E6E6") for row in ws.iter_rows(min_row=7) for c in row[:1])]
+        confere(not sem_cinza, f"T55 planilha: as quatro últimas semanas em cinza nas abas por semana (sem cinza: {sem_cinza})")
         wb.close()
         internos = re.findall(r"\be\d+\.|\b[ED]\d{1,3}\b|\b[a-z]\d{2}[a-z]?_[a-z]|casos_b|\"est\"", textos)
         n11 = json.loads((d11 / "numeros.json").read_text(encoding="utf-8"))

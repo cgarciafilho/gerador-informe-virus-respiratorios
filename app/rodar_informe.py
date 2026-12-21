@@ -26,11 +26,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from nucleo import calculo, complemento, figuras, imagem, juncao, preparo, saidas
+from nucleo import calculo, complemento, figuras, imagem, juncao, planilha, preparo, saidas
 from nucleo.calculo import Parou
 
 warnings.simplefilter("ignore", pd.errors.PerformanceWarning)
-VERSAO = "0.3.0"
+VERSAO = "0.4.0"
 ALTURAS = {1: 403, 2: 403, 3: 299, 4: 299, 5: 427, 6: 495}     # altura de cada figura em px (largura 1000; Figura 5, 690)
 SRAG_COLUNAS = {"DT_SIN_PRI", "DT_NOTIFIC", "DT_DIGITA", "SG_UF", "CO_MUN_RES", "CLASSI_FIN", "CS_SEXO", "NU_IDADE_N", "TP_IDADE",
                 "PCR_SARS2", "AN_SARS2", "PCR_FLUASU", "TP_FLU_PCR", "TP_FLU_AN", "PCR_FLUBLI", "PCR_VSR", "AN_VSR", "PCR_RINO",
@@ -95,83 +95,6 @@ def ler_srag(arquivos: list[Path]) -> tuple[pd.DataFrame, list[dict]]:
     return pd.concat([x[2] for x in partes], ignore_index=True), [dict(x[3], ano_mais_frequente=x[0]) for x in partes]
 
 
-def planilha(destino: Path, numeros: dict, series: dict) -> None:
-    from openpyxl import Workbook
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "numeros"
-    ws.append(["chave", "o que é", "valor", "como aparece no texto", "numerador", "denominador", "regra do numerador", "regra do denominador"])
-    for k, v in numeros.items():
-        ws.append([k, v["o_que"], v["valor"], v["texto"], v["num"], v["den"], v["regra"], v["regra_den"]])
-    for nome in ("gal", "classe", "virus"):
-        ws = wb.create_sheet(nome)
-        cols = list(next(iter(series[nome].values())))
-        ws.append(["ano", "semana"] + cols)
-        for wk, row in series[nome].items():
-            ws.append([int(wk) // 100, int(wk) % 100] + [row[c] for c in cols])
-    ws = wb.create_sheet("idade_sexo")
-    ws.append(["faixa", "feminino", "masculino"])
-    for b, row in series["idade"].items():
-        ws.append([b, row["F"], row["M"]])
-    ws = wb.create_sheet("municipios")
-    ws.append(["código", "município", "casos nas quatro semanas"])
-    for c, n in sorted(series["mun"].items(), key=lambda kv: (-kv[1], series["nomes"][kv[0]])):
-        ws.append([c, series["nomes"][c], n])
-    wb.save(destino)
-
-
-def tabela(ws, linhas: list[dict], primeira: str | None = None) -> None:
-    """Lista de linhas (dicionários com as mesmas chaves) numa aba; valor que é lista vira texto."""
-    if not linhas:
-        return
-    cols = list(linhas[0])
-    ws.append(([primeira] if primeira else []) + cols)
-    for r in linhas:
-        ws.append([", ".join(map(str, r[c])) if isinstance(r[c], list) else r[c] for c in cols])
-
-
-def planilha_auxiliar(destino: Path, aux: dict) -> None:
-    from openpyxl import Workbook
-    T, wb = aux["tabelas"], Workbook()
-    ws = wb.active
-    ws.title = "numeros"
-    ws.append(["chave", "o que é", "valor", "como aparece no texto", "numerador", "denominador", "regra do numerador", "regra do denominador"])
-    for k, v in aux["numeros"].items():
-        ws.append([k, v["o_que"], v["valor"], v["texto"], v["num"], v["den"], v["regra"], v["regra_den"]])
-    ws = wb.create_sheet("casos_por_ano")
-    anos = list(T["anos"])
-    ws.append(["semana"] + anos)
-    for se in range(1, 54):
-        if any(str(se) in T["anos"][y] for y in anos):
-            ws.append([se] + [T["anos"][y].get(str(se)) for y in anos])
-    ws = wb.create_sheet("janelas")
-    ws.append(["janela", "último dia", "digitado até"])
-    for k in ("atual", "anterior", "ano_anterior"):
-        ws.append([k, T["janelas_def"][k]["fim"], T["janelas_def"][k]["digitado_ate"]])
-    ws.append([])
-    ws.append(["nível", "nome", "região de saúde", "atual", "anterior", "ano_anterior", "população"])
-    for nivel, linhas in (("Ceará", [T["janelas_total"]]), ("região de saúde", T["janelas_sr"]), ("área descentralizada", T["janelas_ads"])):
-        for r in linhas:
-            ws.append([nivel, r["nome"], r.get("sr"), r["atual"], r["anterior"], r["ano_anterior"], r["pop"]])
-    tabela(wb.create_sheet("atraso"), T["atraso"])
-    tabela(wb.create_sheet("gal_idade"), T["gal_idade"] + [T["gal_total"]])
-    tabela(wb.create_sheet("gal_regiao"), T["gal_sr"] + [T["gal_total"]])
-    tabela(wb.create_sheet("gal_janelas"), [dict(janela=k, **v) for k, v in T["gal_janelas"].items()])
-    tabela(wb.create_sheet("virus_idade"), T["virus_idade"] + [T["virus_total"]])
-    tabela(wb.create_sheet("gravidade_classificacao"), T["gravidade_classe"] + [T["gravidade_total"]])
-    tabela(wb.create_sheet("gravidade_idade"), T["gravidade_idade"] + [T["gravidade_total"]])
-    tabela(wb.create_sheet("obitos_semana"), [dict(ano=int(w) // 100, semana=int(w) % 100, **r) for w, r in T["obitos"].items()])
-    ws = wb.create_sheet("obitos_idade")
-    tabela(ws, T["obitos_idade"])
-    ws.append(["óbitos do período sem data do óbito", T["obitos_sem_data"]])
-    if T["sentinela"]:
-        tabela(wb.create_sheet("sentinela_semana"), [dict(ano=int(w) // 100, semana=int(w) % 100, **r) for w, r in T["sentinela"]["semanas"].items()])
-        tabela(wb.create_sheet("sentinela_unidade"), [dict(unidade=u["unidade"], municipio=u["mun"], regiao=u["sr"], semana=int(w), **r)
-                                                       for u in aux["sentinela_unidades"] for w, r in u["semanas"].items()])
-    tabela(wb.create_sheet("municipios"), T["municipios"])
-    wb.save(destino)
-
-
 def sem_codigo_interno(numeros: dict) -> dict:
     """Os números como vão para as saídas: sem o código de trabalho de quem escreveu a regra (campo est), que não diz nada a quem lê."""
     return {k: {c: v for c, v in n.items() if c != "est"} for k, n in numeros.items()}
@@ -228,9 +151,8 @@ def rodar(a) -> Path:
     try:
         (destino / "numeros.json").write_text(json.dumps(numeros, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
         (destino / "series.json").write_text(json.dumps(series, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-        planilha(destino / "numeros_e_series.xlsx", numeros, series)
         (destino / "tabelas_auxiliares.json").write_text(json.dumps(aux, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-        planilha_auxiliar(destino / "tabelas_auxiliares.xlsx", aux)
+        planilha.gravar(destino / planilha.NOME, numeros, series, aux)
         for n in desenhos:
             (destino / f"figura_{n}.svg").write_text(desenhos[n], encoding="utf-8", newline="\n")
             (destino / f"figura_{n}.png").write_bytes(imagens[n])

@@ -23,8 +23,7 @@ import pandas as pd
 from . import leitura as dc
 
 FIGURAS = tuple(f"figura_{n}.{ext}" for n in range(1, 7) for ext in ("png", "svg"))
-PREVISTOS = tuple(sorted(("numeros.json", "numeros_e_series.xlsx", "registro.txt", "series.json", "tabelas_auxiliares.json",
-                          "tabelas_auxiliares.xlsx") + FIGURAS))
+PREVISTOS = tuple(sorted(("numeros.json", "registro.txt", "series.json", "tabelas_auxiliares.json", "tabelas_do_informe.xlsx") + FIGURAS))
 # atributos de desenho do SVG (coordenadas): entram na busca de número longo e de nome, não na busca "com pontuação no meio"
 _GEOMETRIA = {"d", "points", "transform", "viewBox"}
 MIN_DIGITOS = 8
