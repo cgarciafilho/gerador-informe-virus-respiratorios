@@ -1,7 +1,13 @@
 # Gerador do informe de vírus respiratórios (SIVEP-Gripe + GAL)
 
-**Em teste.** Lê as exportações e grava os números, as séries, as seis figuras e as tabelas auxiliares; o pacote para
-Windows é montado por `build_windows_zip.sh` e ainda não foi usado pela equipe. Este repositório guarda o programa que
+**Baixar para Windows (versão 0.6.0):**
+[gerador_informe_virus_respiratorios_v0.6.0.zip](https://github.com/cgarciafilho/gerador-informe-virus-respiratorios/releases/download/v0.6.0/gerador_informe_virus_respiratorios_v0.6.0.zip)
+(37 MB, já com o Python e as bibliotecas; SHA-256 `9b42aa65e2681baf1b95d9851f4bb11247d1d7d4775f334cec70075516e93396`).
+Descompacte e leia o `LEIA-ME.txt`.
+
+**Em teste.** Lê as exportações e grava os números, as séries, as figuras e as tabelas auxiliares. As versões 0.3.0 e 0.5.0
+já rodaram com as exportações reais num computador da SESA-CE, e as saídas foram conferidas contra uma contagem feita por
+outro programa. Este repositório guarda o programa que
 gera, a cada edição, as figuras e as tabelas auxiliares do informe de vírus respiratórios da vigilância epidemiológica da Secretaria da Saúde do
 Ceará (SESA-CE). A montagem do documento e a redação do texto continuam com a equipe.
 
