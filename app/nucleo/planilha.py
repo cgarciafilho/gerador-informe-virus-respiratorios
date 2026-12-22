@@ -208,8 +208,26 @@ COR_CLASSE = {k: c for k, _, c in figuras.CLASSE}
 COR_VIRUS = {k: c for k, _, c in figuras.SRAG_VIRUS}
 
 
+def resumo_unidades(unidades: list[dict], ano: int, last4: list[int]) -> list[dict]:
+    """Uma linha por unidade: ano e quatro últimas semanas (as do ano do informe), vírus mais frequente no ano (empates juntos),
+    última semana com ficha e com resultado. Só somas da tabela por unidade."""
+    l4 = {w % 100 for w in last4 if w // 100 == ano}
+    out = []
+    for u in unidades:
+        S = {int(k): v for k, v in u["semanas"].items()}
+        soma = lambda c, ws: sum(S[w][c] for w in ws)
+        v = {k: soma(k, S) for k, _ in VIRUS_GAL + [("outro", "Outro vírus")]}
+        top = max(v.values())
+        com = [w for w in S if S[w]["analisadas"]]
+        out.append(dict(unidade=u["unidade"], sr=u["sr"], fichas=soma("fichas", S), analisadas=soma("analisadas", S), positivas=soma("positivas", S),
+                        fichas4=soma("fichas", S.keys() & l4), analisadas4=soma("analisadas", S.keys() & l4), positivas4=soma("positivas", S.keys() & l4),
+                        mais=", ".join(n for k, n in VIRUS_GAL + [("outro", "Outro vírus")] if top and v[k] == top) or "—",
+                        ultima_ficha=max(S) if S else None, ultimo_resultado=max(com) if com else None))
+    return out
+
+
 def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: dict[int, bytes] | None = None,
-           regioes_png: dict[str, dict[int, bytes]] | None = None) -> None:
+           regioes_png: dict[str, dict[int, bytes]] | None = None, sentinela_png: dict[str, bytes] | None = None) -> None:
     S, T = series, aux["tabelas"]
     weeks, last4 = [int(w) for w in S["weeks"]], [int(w) for w in S["last4"]]
     periodo, quatro = f"{se(weeks[0])} a {se(weeks[-1])}", f"{se(last4[0])} a {se(last4[-1])}"
@@ -217,6 +235,10 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: d
     obitos = {int(k): v for k, v in T["obitos"].items()}
     cinza_de = lambda ws_: {i for i, w in enumerate(ws_) if w in last4}
     figuras_png = figuras_png or {}
+    sentinela_png = sentinela_png or {}
+
+    def png90(dados):
+        return round(struct.unpack(">I", dados[16:20])[0] / imagem.ZOOM * 0.9)
     TIT = {1: f"GAL: amostras analisadas e positividade por semana de coleta, {periodo}",
            2: f"GAL: vírus entre as amostras positivas, por semana de coleta, {periodo}",
            3: f"Casos de SRAG por semana de início dos sintomas e classificação final, {periodo}",
@@ -436,12 +458,39 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: d
         secao[0] = "4. Síndrome gripal: unidades sentinela"
         sem = {int(k): v for k, v in T["sentinela"]["semanas"].items()}
         a = aba("Sentinela por semana", f"Síndrome gripal nas unidades sentinela, {S['ano']}, por semana de início dos sintomas",
-                f"Fichas digitadas até {data(T['sentinela']['ultima_digitacao'])}. Formato provisório: a saída da sentinela ainda vai ser revista.", "Texto")
+                f"Fichas digitadas até {data(T['sentinela']['ultima_digitacao'])}. Positividade = positivas ÷ fichas com resultado de RT-PCR. "
+                "Sem resultado: aguardando, não realizado ou ignorado. Arquivos em figuras\\Sentinela.", "figuras\\Sentinela")
+        if "semanas" in sentinela_png:
+            _imagem(a, sentinela_png["semanas"], png90(sentinela_png["semanas"]))
         cols = list(next(iter(sem.values())))
-        nomes = dict(fichas="Fichas", analisadas="Analisadas", positivas="Positivas", unidades="Unidades", **dict(VIRUS_GAL))
+        nomes = dict(fichas="Fichas", analisadas="Com resultado", positivas="Positivas", unidades="Unidades", **dict(VIRUS_GAL))
         a.tabela([], ["Semana"] + [nomes.get(c, c) for c in cols], [[se(w)] + [sem[w][c] for c in cols] for w in sem], ["@"] + [INT] * len(cols),
                  cinza=cinza_de(list(sem)), congela=True)
         a.fechar()
+        if aux["sentinela_unidades"]:
+            R = resumo_unidades(aux["sentinela_unidades"], S["ano"], last4)
+            l4 = [w for w in last4 if w // 100 == S["ano"]]
+            q4 = f"{se(l4[0])} a {se(l4[-1])}" if l4 else "—"
+            a = aba("Sentinela, resumo por unidade", f"Síndrome gripal por unidade sentinela, {S['ano']}: resumo, calendário e mapa",
+                    "Unidade pelo município e, quando há mais de uma no município, por letra. % positivas = positivas ÷ fichas com resultado. "
+                    "Uma unidade não representa a região. Arquivos em figuras\\Sentinela.", "figuras\\Sentinela")
+            pct = lambda n, d: _div(n, d) if d else "—"
+            semana = lambda w: f"SE {w:02d}" if w else "—"
+            a.tabela([("", 2), (f"Ano {S['ano']}", 4), (f"Quatro últimas semanas ({q4})", 4), ("", 3)],
+                     ["Unidade", "Região de saúde", "Fichas", "Com resultado", "Positivas", "% positivas", "Fichas", "Com resultado", "Positivas", "% positivas",
+                      "Vírus mais frequente no ano", "Última semana com ficha", "Última semana com resultado"],
+                     [[r["unidade"], r["sr"], r["fichas"], r["analisadas"], r["positivas"], pct(r["positivas"], r["analisadas"]),
+                       r["fichas4"], r["analisadas4"], r["positivas4"], pct(r["positivas4"], r["analisadas4"]), r["mais"],
+                       semana(r["ultima_ficha"]), semana(r["ultimo_resultado"])] for r in R],
+                     ["@", "@", INT, INT, INT, PCT, INT, INT, INT, PCT, "@", "@", "@"], pct=[6, 10])
+            for chave, titulo in (("calendario", "Calendário: vírus detectados por unidade e semana de início dos sintomas"),
+                                  ("mapa", "Mapa por trimestre epidemiológico: vírus detectados por unidade (o ponto é o centro do município)")):
+                if chave in sentinela_png:
+                    a.linha += 1
+                    a.nota(titulo, True)
+                    a.linha += 1
+                    _imagem(a, sentinela_png[chave], png90(sentinela_png[chave]))
+            a.fechar()
         a = aba("Sentinela por unidade", f"Síndrome gripal por unidade sentinela, {S['ano']}",
                 "Unidade identificada pelo município e, quando há mais de uma no município, por letra. Formato provisório.", "Texto")
         linhas, cols = [], None

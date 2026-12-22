@@ -168,8 +168,8 @@ def main() -> int:
 
         original = rodar_informe.planilha.gravar
 
-        def planilha_que_vaza(destino, numeros, series, aux, figuras_png=None, regioes_png=None):
-            original(destino, numeros, series, aux, figuras_png, regioes_png)
+        def planilha_que_vaza(destino, numeros, series, aux, figuras_png=None, regioes_png=None, sentinela_png=None):
+            original(destino, numeros, series, aux, figuras_png, regioes_png, sentinela_png)
             na_planilha(destino.parent, cpf)
 
         rodar_informe.planilha.gravar = planilha_que_vaza
@@ -305,9 +305,9 @@ def main() -> int:
         confere(tot == {k: esg[k] for k in tot} and T["sentinela"]["unidades"] == 3 and esg["fora_nao_sentinela"] == 10 and esg["digitadas_depois"] == 5,
                 f"T43 sentinela: {esg['fichas']} fichas, {esg['analisadas']} analisadas, {esg['positivas']} positivas; unidade não sentinela e digitadas depois do corte ficam fora")
         U = {u["unidade"]: sum(w["fichas"] for w in u["semanas"].values()) for u in aux["sentinela_unidades"]}
-        confere(U == {"Fortaleza A": esg["por_unidade"]["1111111"], "Fortaleza B": esg["por_unidade"]["2222222"], "Sobral B": esg["por_unidade"]["3333333"]}
+        confere(U == {"Fortaleza A": esg["por_unidade"]["1111111"], "Fortaleza B": esg["por_unidade"]["2222222"], "Sobral": esg["por_unidade"]["3333333"]}
                 and sum(U.values()) == esg["fichas"],
-                "T44 sentinela por unidade: município e letra pela ordem do código entre as unidades do arquivo (a de Sobral sem ficha em 2026 fica com o A); soma = total")
+                "T44 sentinela por unidade: município e letra pela ordem do código entre as unidades com ficha no ano (a de Sobral só com fichas de 2025 não toma letra, D140); soma = total")
         from openpyxl import load_workbook
         wb = load_workbook(d11 / "tabelas_do_informe.xlsx", read_only=True)
         celulas = " ".join(str(c) for ws in wb.worksheets for linha in ws.iter_rows(values_only=True) for c in linha if c is not None)
@@ -326,9 +326,13 @@ def main() -> int:
 
         dp = tmp / "plantado" / "unidade"
         shutil.copytree(d11, dp)
-        limpo = saidas.conferir(dp, set(), set(), {q.name for q in srag + gal + [ant, sg]}, frozenset(), set(inventar.UNIDADES))
+        limpo = saidas.conferir(dp, set(), set(), {q.name for q in srag + gal + [ant, sg]}, frozenset(), set(inventar.UNIDADES), True)
+        sem_flag = saidas.conferir(dp, set(), set(), {q.name for q in srag + gal + [ant, sg]}, frozenset(), set(inventar.UNIDADES))
+        confere(sorted(q.name for q in (d11 / "figuras" / "Sentinela").iterdir()) == sorted(f.split("/")[-1] for f in saidas.FIGURAS_SENTINELA)
+                and not (saida / "figuras" / "Sentinela").exists() and len(sem_flag) == 1 and "não gravou" in sem_flag[0],
+                "T63 figuras da sentinela: 6 arquivos em figuras/Sentinela só na rodada com sentinela; sem o aviso de sentinela, a conferência acusa a pasta (controle)")
         unidade_na_planilha(dp)
-        pr = saidas.conferir(dp, set(), set(), {q.name for q in srag + gal + [ant, sg]}, frozenset(), set(inventar.UNIDADES))
+        pr = saidas.conferir(dp, set(), set(), {q.name for q in srag + gal + [ant, sg]}, frozenset(), set(inventar.UNIDADES), True)
         confere(limpo == [] and len(pr) == 1 and "unidade sentinela" in pr[0] and "1111111" not in pr[0], "T46 código de unidade plantado na planilha: pego, sem repetir o código")
         ruim, _ = inventar.sentinela(ent, codigo_ruim=True)
         rc12, txt12 = rodar(tmp / "j", srag, gal, "--sentinela", str(ruim))
@@ -352,7 +356,7 @@ def main() -> int:
                  "Fig 3 SRAG classificação", "SRAG classificação 4 sem", "Fig 4 SRAG vírus", "SRAG vírus 4 sem", "Fig 5 Idade e sexo",
                  "Fig 6 Municípios 4 sem", "SRAG vírus por idade", "Casos por ano", "Atraso de digitação", "Janelas por região",
                  "Gravidade por classificação", "Gravidade por idade", "Óbitos por semana", "Óbitos 4 sem", "Óbitos por idade",
-                 "Sentinela por semana", "Sentinela por unidade", "Números do texto", "Municípios", "Como foi calculado",
+                 "Sentinela por semana", "Sentinela, resumo por unidade", "Sentinela por unidade", "Números do texto", "Municípios", "Como foi calculado",
                  "Região Cariri", "Região Fortaleza", "Região Litoral Leste", "Região Norte", "Região Sertão Central"]
         secoes = [c.value for c in wb["Sumário"]["A"] if c.value and str(c.value)[:2] in ("1.", "2.", "3.", "4.", "5.", "6.")]
         confere(wb.sheetnames == ORDEM and len(secoes) == 6, f"T56 planilha: abas na ordem do informe e sumário em {len(secoes)} seções")
@@ -387,10 +391,48 @@ def main() -> int:
             linhas = {r[0]: r[1:3] for r in wb[nome].iter_rows(min_row=6, values_only=True) if r[0] and isinstance(r[1], int)}
             itens = [(k, n, cores[k], linhas[n][0], 100 * linhas[n][1] if linhas[n][1] is not None else None) for k, n in lista]
             ok_graf.append(figs[nome] == [pl.grafico(itens, eixo)])
-        semimg = [n for n in ORDEM[:26] if n not in (ORDEM[1:3] + [ORDEM[6], ORDEM[7], ORDEM[8], ORDEM[9], ORDEM[10], ORDEM[11], ORDEM[19]]) and figs.get(n)]
+        semimg = [n for n in ORDEM[:27] if n not in ("Sentinela por semana", "Sentinela, resumo por unidade") and n not in (ORDEM[1:3] + [ORDEM[6], ORDEM[7], ORDEM[8], ORDEM[9], ORDEM[10], ORDEM[11], ORDEM[19]]) and figs.get(n)]
         regs = {n[len("Região "):]: sorted(figs[n]) == sorted((d11 / "figuras" / n[len("Região "):] / f"figura_{i}.png").read_bytes() for i in range(1, 7))
-                for n in ORDEM[26:]}
+                for n in ORDEM[27:]}
         confere(all(regs.values()) and len(regs) == 5, "T62 planilha: uma aba por região, no fim, com as seis figuras idênticas às da pasta da região")
+        fs = lambda n: (d11 / "figuras" / "Sentinela" / f"{n}.png").read_bytes()
+        confere(figs["Sentinela por semana"] == [fs("semanas")] and sorted(figs["Sentinela, resumo por unidade"]) == sorted([fs("calendario"), fs("mapa")]),
+                "T64 planilha: gráfico semanal, calendário e mapa da sentinela nas abas da seção 4, idênticos aos PNG da pasta")
+        # figura = tabela (V3): cada marca das três figuras contra o tabelas_auxiliares.json, e controle com um valor trocado
+        def marcas_sentinela(pasta: Path, A: dict) -> int:
+            erros = 0
+            sem_ = {int(k): v for k, v in A["tabelas"]["sentinela"]["semanas"].items()}
+            esp = {("positivas", w): r["positivas"] for w, r in sem_.items()} | {("negativas", w): r["analisadas"] - r["positivas"] for w, r in sem_.items()} \
+                | {("sem_resultado", w): r["fichas"] - r["analisadas"] for w, r in sem_.items()}
+            got = {(k, int(w)): int(v) for k, w, v in re.findall(r'class="m" data-k="(\w+)" data-w="(\d+)" data-v="(\d+)"', (pasta / "semanas.svg").read_text(encoding="utf-8"))}
+            erros += sum(got.get(key, 0) != v for key, v in esp.items()) + len(set(got) - set(esp))
+            esp = {(u["unidade"], int(w), k): r[k] for u in A["sentinela_unidades"] for w, r in u["semanas"].items() for k in ("flu_a", "flu_b", "sars2", "vsr", "rino", "adeno", "mpv", "outro") if r[k] and r["analisadas"]}
+            got = {(u, int(w), k): int(v) for u, w, k, v in re.findall(r'class="m" data-w="([^"]+)" data-s="(\d+)" data-k="(\w+)" data-v="(\d+)"', (pasta / "calendario.svg").read_text(encoding="utf-8"))}
+            erros += sum(got.get(key) != v for key, v in esp.items()) + len(set(got) - set(esp))
+            mp = (pasta / "mapa.svg").read_text(encoding="utf-8")
+            from nucleo.figuras_sentinela import periodos
+            per = periodos(int(A["tabelas"]["sentinela"]["semanas"] and max(int(k) for k in A["tabelas"]["sentinela"]["semanas"]) % 100))
+            blocos = re.findall(r'<g class="u" data-w="([^"]+)" data-n="(\d+)" data-t="(\d+)"', mp)
+            esp = [(u["unidade"], str(sum(sum(r[k] for k in ("flu_a", "flu_b", "sars2", "vsr", "rino", "adeno", "mpv", "outro")) for w, r in u["semanas"].items() if int(w) in ws)),
+                    str(sum(r["analisadas"] for w, r in u["semanas"].items() if int(w) in ws))) for _, ws in per for u in A["sentinela_unidades"]]
+            return erros + sum(a != b for a, b in zip(blocos, esp)) + abs(len(blocos) - len(esp))
+        pasta_sg = d11 / "figuras" / "Sentinela"
+        A2 = json.loads(json.dumps(aux))
+        A2["sentinela_unidades"][0]["semanas"][next(iter(A2["sentinela_unidades"][0]["semanas"]))]["fichas"] += 1
+        w0 = next(iter(A2["tabelas"]["sentinela"]["semanas"]))
+        A2["tabelas"]["sentinela"]["semanas"][w0]["positivas"] += 1
+        A3 = json.loads(json.dumps(aux))
+        u0 = A3["sentinela_unidades"][0]
+        wpos = next(w for w, r in u0["semanas"].items() if r["analisadas"] and any(r[k] for k in ("flu_a", "flu_b", "sars2", "rino")))
+        kpos = next(k for k in ("flu_a", "flu_b", "sars2", "rino") if u0["semanas"][wpos][k])
+        u0["semanas"][wpos][kpos] += 1
+        e0, e2, e3 = marcas_sentinela(pasta_sg, aux), marcas_sentinela(pasta_sg, A2), marcas_sentinela(pasta_sg, A3)
+        confere(e0 == 0 and e2 > 0 and e3 > 0, f"T65 figuras da sentinela = tabela: 0 diferença; controles (positivas de uma semana +1: {e2}; um vírus de uma unidade +1: {e3}) acusados")
+        rings = [tuple(map(float, x)) for x in re.findall(r'data-cx="([\d.]+)" data-cy="([\d.]+)" data-r="([\d.]+)"', (pasta_sg / "mapa.svg").read_text(encoding="utf-8"))]
+        nu = len(aux["sentinela_unidades"])
+        sobrepoe = sum(1 for p0 in range(0, len(rings), nu) for i in range(p0, p0 + nu) for j in range(i + 1, p0 + nu)
+                       if ((rings[i][0] - rings[j][0]) ** 2 + (rings[i][1] - rings[j][1]) ** 2) ** .5 < rings[i][2] + rings[j][2])
+        confere(len(rings) == 4 * nu and sobrepoe == 0, f"T66 mapa da sentinela: {len(rings)} roscas (4 trimestres × {nu} unidades), nenhuma sobreposta a outra no mesmo trimestre")
         confere(ok_fig and all(ok_graf) and not semimg,
                 "T57 planilha: abas Fig 1 a 6 com a figura da rodada (PNG idêntico ao figura_N.png); abas das quatro semanas com o gráfico refeito da própria tabela; nenhuma imagem nas outras")
         from nucleo import figuras as fg

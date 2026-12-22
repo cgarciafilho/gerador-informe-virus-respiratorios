@@ -143,7 +143,7 @@ UNIDADES = {"1111111": "230440", "2222222": "230440", "3333333": "231290", "0999
 
 def sentinela(pasta: Path, semente: int = 13, codigo_ruim: bool = False) -> tuple[Path, dict]:
     """Fichas de síndrome gripal inventadas: duas unidades em Fortaleza, uma em Sobral com fichas em 2026, outra em Sobral só
-    com fichas de 2025 (código menor: fica com a letra A), e uma unidade que não é sentinela. Esperado: contagens de 2026."""
+    com fichas de 2025 (código menor; sem ficha no ano, não toma letra, D140), e uma unidade que não é sentinela. Esperado: contagens de 2026."""
     r = random.Random(semente)
     manter = tomllib.loads((SPEC / "sivep_sg.toml").read_text(encoding="utf-8"))["manter"]
     cab = list(dict.fromkeys(["NUM_REGIST", "NU_CPF", "NU_CNS", "NOME_PAC", "DT_NASC", "REQUI_GAL"] + manter))

@@ -26,11 +26,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from nucleo import calculo, complemento, figuras, imagem, juncao, planilha, preparo, saidas
+from nucleo import calculo, complemento, figuras, figuras_sentinela, imagem, juncao, planilha, preparo, saidas
 from nucleo.calculo import Parou
 
 warnings.simplefilter("ignore", pd.errors.PerformanceWarning)
-VERSAO = "0.5.0"
+VERSAO = "0.6.0"
+ALTURA_SENTINELA = {"semanas": 430, "mapa": 1120}    # o calendário cresce com o número de unidades: 88 + 70 por unidade
 ALTURAS = {1: 403, 2: 403, 3: 299, 4: 299, 5: 427, 6: 495}     # altura de cada figura em px (largura 1000; Figura 5, 690)
 SRAG_COLUNAS = {"DT_SIN_PRI", "DT_NOTIFIC", "DT_DIGITA", "SG_UF", "CO_MUN_RES", "CLASSI_FIN", "CS_SEXO", "NU_IDADE_N", "TP_IDADE",
                 "PCR_SARS2", "AN_SARS2", "PCR_FLUASU", "TP_FLU_PCR", "TP_FLU_AN", "PCR_FLUBLI", "PCR_VSR", "AN_VSR", "PCR_RINO",
@@ -133,6 +134,16 @@ def rodar(a) -> Path:
     if set(desenhos) != set(saidas.AREAS):
         raise Parou("regiões de saúde do cálculo diferentes das pastas de figuras; avise quem mantém o programa")
     imagens = {r: {n: imagem.png(svg) for n, svg in d.items()} for r, d in desenhos.items()}
+    U = aux["sentinela_unidades"]
+    com_sentinela = bool(U)                          # figuras da sentinela só quando há unidade com ficha no ano (D140)
+    desenhos_sg = {}
+    if com_sentinela:
+        reg = calculo.regions()
+        desenhos_sg = {"semanas": figuras_sentinela.semanas({int(k): v for k, v in aux["tabelas"]["sentinela"]["semanas"].items()}, ALTURA_SENTINELA["semanas"]),
+                       "calendario": figuras_sentinela.calendario(U, a.se, 88 + 70 * len(U)),
+                       "mapa": figuras_sentinela.mapa(U, dict(zip(reg["municipio"], reg["cod_mun_res"])), dict(zip(reg["cod_mun_res"], reg["sr"])),
+                                                      a.se, ALTURA_SENTINELA["mapa"])}
+    imagens_sg = {n: imagem.png(v) for n, v in desenhos_sg.items()}
     destino = (Path(a.saida) if a.saida else base / "saida") / f"informe_{a.numero}_{a.rodada}"
     destino.mkdir(parents=True, exist_ok=True)
     linhas = [f"Informe nº {a.numero}, SE {a.se} de {a.ano}. Programa {VERSAO}. Rodada {a.rodada}.",
@@ -150,7 +161,8 @@ def rodar(a) -> Path:
     linhas += [f"  SRAG de anos anteriores, {r['arquivo']}: {r['linhas']} fichas, ano mais frequente {r['ano_mais_frequente']}" for r in resumo_ant] or \
               ["  sem exportações de SRAG de anos anteriores (--srag-anteriores): a tabela de casos por ano só tem os anos dos arquivos do período"]
     linhas += [f"  sentinela, {r['arquivo']}: {r['linhas']} fichas de síndrome gripal" for r in resumo_sg]
-    linhas += [f"  sentinela: {aux['tabelas']['sentinela']['unidades']} unidades com ficha em {a.ano}, pelo município e, quando há mais de uma, por letra"] if sg is not None else \
+    linhas += [f"  sentinela: {aux['tabelas']['sentinela']['unidades']} unidades com ficha em {a.ano}, pelo município e, quando há mais de uma, por letra"
+               + ("; figuras em figuras\\Sentinela (semanas, calendário e mapa)" if com_sentinela else "; nenhuma unidade com ficha no ano: sem figuras")] if sg is not None else \
               ["  sem exportação da sentinela (--sentinela): as tabelas da sentinela não saem"]
     linhas += [f"  atraso de digitação aplicado às três janelas de quatro semanas: {aux['atraso_dias']} dias"]
     linhas += ["", "Conferência das saídas (nenhum dado de paciente):",
@@ -162,20 +174,26 @@ def rodar(a) -> Path:
         (destino / "tabelas_auxiliares.json").write_text(json.dumps(aux, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
         (destino / "series_regioes.json").write_text(json.dumps(regioes, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
         planilha.gravar(destino / planilha.NOME, numeros, series, aux, imagens[saidas.ESTADO],
-                        {r: imagens[r] for r in regioes})
+                        {r: imagens[r] for r in regioes}, imagens_sg)
         for r, d in desenhos.items():
             pasta = destino / "figuras" / r
             pasta.mkdir(parents=True, exist_ok=True)
             for n in d:
                 (pasta / f"figura_{n}.svg").write_text(d[n], encoding="utf-8", newline="\n")
                 (pasta / f"figura_{n}.png").write_bytes(imagens[r][n])
+        if desenhos_sg:
+            pasta = destino / "figuras" / saidas.SENTINELA
+            pasta.mkdir(parents=True, exist_ok=True)
+            for n, v in desenhos_sg.items():
+                (pasta / f"{n}.svg").write_text(v, encoding="utf-8", newline="\n")
+                (pasta / f"{n}.png").write_bytes(imagens_sg[n])
         (destino / "registro.txt").write_text("\n".join(linhas) + "\n", encoding="utf-8", newline="\n")
     except BaseException:                                   # saída pela metade não fica no disco
         saidas.apagar(destino)
         raise
     reg = calculo.regions()
     lugares = {saidas._nome(v) for c in ("municipio", "ads", "sr") for v in reg[c]}
-    problemas = saidas.conferir(destino, codigos, nomes, entradas, lugares, unidades)
+    problemas = saidas.conferir(destino, codigos, nomes, entradas, lugares, unidades, com_sentinela)
     if problemas:                                          # o registro acima só fica no disco quando a conferência passa
         saidas.apagar(destino)
         raise Parou("a conferência das saídas achou " + "; ".join(problemas) + ". As saídas desta rodada foram apagadas e não devem ser "

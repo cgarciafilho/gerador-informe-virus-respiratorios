@@ -130,7 +130,8 @@ def ficha_table(d: pd.DataFrame, reg: pd.DataFrame) -> pd.DataFrame:
 
 
 def rotulos(t: pd.DataFrame, reg: pd.DataFrame) -> dict[str, str]:
-    """código da unidade -> rótulo que pode sair: município, com letra quando o município tem mais de uma unidade no arquivo."""
+    """código da unidade -> rótulo que pode sair: município, com letra quando o município tem mais de uma unidade entre as
+    fichas dadas (as do ano do informe, digitadas até o corte; D140)."""
     nome = reg.set_index("cod_mun_res")["municipio"]
     pares = t[["cod_unid", "cod_mun"]].drop_duplicates()
     if pares["cod_unid"].duplicated().any():
@@ -155,13 +156,12 @@ def sentinel(sg: pd.DataFrame | None, bases: list[str], S: dict) -> tuple[dict |
     reg = regions()
     d["_dig"] = parse_dates(d["DT_DIGITA"], FORMATOS_DATA)
     d["ano_epi"], d["se"] = epi_week(parse_dates(d["DT_PRISINT"], FORMATOS_DATA).astype("datetime64[ns]"))
-    todas = d.assign(cod_mun=code(d["COD_MUNIC"]).str[:6], cod_unid=code(d["COD_UNID"]))
-    rot = rotulos(todas[~todas["cod_unid"].isin(fora_da_sentinela()) & todas["cod_mun"].isin(set(reg["cod_mun_res"]))], reg)
     d = d[d["_dig"].le(pd.Timestamp(S["ate"]))]
     t = ficha_table(d, reg)
     weeks = [w for w in S["weeks"] if w // 100 == S["ano"]]
     t["wk"] = (t["ano_epi"] * 100 + t["semana"]).astype(int)
     t = t[t["wk"].isin(weeks)].copy()
+    rot = rotulos(t, reg)        # letras só entre as unidades com ficha nas semanas do ano do informe (D140)
     rows = {w: dict(fichas=int(len(g)), analisadas=int(g["a"].sum()), positivas=int(g["p_qualquer"].sum()), unidades=int(g["cod_unid"].nunique()),
                     **{v: int(g[f"p_{v}"].sum()) for v in VIRUSES}) for w, g in ((w, t[t["wk"].eq(w)]) for w in weeks)}
     semanas = dict(semanas=rows, unidades=int(t["cod_unid"].nunique()), ultima_digitacao=str(d["_dig"].max().date()), bases=bases)

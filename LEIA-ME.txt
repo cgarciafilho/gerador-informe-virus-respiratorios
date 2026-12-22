@@ -53,7 +53,7 @@ PERGUNTAS
                                           programa para e diz que data usar.
   As duas datas não podem ser anteriores ao último dia da semana do informe.
 
-O QUE SAI (78 arquivos, só contagens)
+O QUE SAI (78 arquivos, ou 84 com a sentinela; só contagens)
   figuras\Ceará\figura_1 a figura_6 (.png e .svg)     as do estado
   figuras\<região>\figura_1 a figura_6 (.png e .svg)  as mesmas seis para cada região de saúde (Cariri, Fortaleza,
                                Litoral Leste, Norte, Sertão Central), só com os residentes nos municípios dela
@@ -67,15 +67,22 @@ O QUE SAI (78 arquivos, só contagens)
      semanas, ainda sujeitas a atraso de digitação e de liberação. Nas figuras de região, cada figura tem o próprio
      eixo; com poucos casos, uma semana a mais ou a menos muda muito a forma da curva e a positividade. Semana sem
      nenhuma amostra do GAL na região: a linha de positividade se interrompe. Figura 6 da região: só os municípios dela.
+  figuras\Sentinela\ (só com a sentinela, .png e .svg)
+       semanas     fichas de síndrome gripal por semana: com vírus detectado, sem vírus detectado e sem resultado de
+                   RT-PCR (aguardando, não realizado ou ignorado), e a positividade (% das fichas com resultado)
+       calendario  unidade x semana: os vírus detectados em cada semana; cinza = com resultado e nenhum vírus;
+                   hachurado = ficha sem resultado; vazio = sem ficha
+       mapa        um mapa por trimestre epidemiológico; uma rosca por unidade: cor = vírus, área = número de vírus
+                   detectados, mesma escala nos quatro mapas. O ponto é o centro do município, não o endereço da unidade.
   tabelas_do_informe.xlsx      comece pela aba "Sumário": cada linha leva a uma aba; em cada aba, "voltar ao sumário"
                                volta. O subtítulo de cada aba diz sobre que total cada % foi calculada. Linhas em cinza:
                                as quatro últimas semanas. Cor nas %: mais escura = maior, naquela coluna.
   numeros.json, series.json, tabelas_auxiliares.json   os números da planilha, para outro programa ler
   series_regioes.json          as séries das figuras de cada região (a soma das regiões é conferida com o estado)
   registro.txt                 o que foi lido e conferido, só com contagens (é o arquivo a enviar se algo parecer errado)
-  A unidade sentinela aparece pelo nome do município e, quando o município tem mais de uma unidade no arquivo, com
-  letra (A, B, C) na ordem crescente do código da unidade. A letra de uma unidade muda se outra unidade do mesmo
-  município, de código menor, passar a aparecer no arquivo.
+  A unidade sentinela aparece pelo nome do município e, quando o município tem mais de uma unidade com ficha no ano
+  do informe, com letra (A, B, C) na ordem crescente do código da unidade. A letra pode mudar de um ano para outro.
+  Uma unidade sentinela não representa a sua região.
 
 REGRAS DE CONTAGEM
   Caso de SRAG: ficha de SRAG hospitalizado de residente do Ceará, digitada até a data de corte, sem as duplicadas.

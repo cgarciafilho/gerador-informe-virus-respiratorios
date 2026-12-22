@@ -38,6 +38,15 @@ FIGURAS = FIGURAS_DE[ESTADO]                                 # as do estado
 PREVISTOS = tuple(sorted(("numeros.json", "registro.txt", "series.json", "series_regioes.json", "tabelas_auxiliares.json", "tabelas_do_informe.xlsx")
                          + sum(FIGURAS_DE.values(), ())))
 PASTAS = tuple(sorted({"figuras"} | {f"figuras/{a}" for a in AREAS}))
+SENTINELA = "Sentinela"                                      # pasta das figuras da sentinela, só quando a rodada a recebe
+FIGURAS_SENTINELA = tuple(f"figuras/{SENTINELA}/{n}.{ext}" for n in ("semanas", "calendario", "mapa") for ext in ("png", "svg"))
+
+
+def previstos(sentinela: bool) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """(arquivos, pastas) que a rodada grava: com figuras da sentinela ou sem elas."""
+    if not sentinela:
+        return PREVISTOS, PASTAS
+    return tuple(sorted(PREVISTOS + FIGURAS_SENTINELA)), tuple(sorted(PASTAS + (f"figuras/{SENTINELA}",)))
 # atributos de desenho do SVG (coordenadas): entram na busca de número longo e de nome, não na busca "com pontuação no meio"
 _GEOMETRIA = {"d", "points", "transform", "viewBox"}
 MIN_DIGITOS = 8
@@ -111,7 +120,7 @@ def _unidades(destino: Path) -> tuple[list[tuple[str, str]], list[tuple[str, int
         else:
             valor(arq, v)
 
-    for rel in PREVISTOS:
+    for rel in previstos(True)[0]:                     # o que não foi gravado é pulado
         p = destino / rel
         if not p.is_file():
             continue
@@ -146,13 +155,14 @@ def _unidades(destino: Path) -> tuple[list[tuple[str, str]], list[tuple[str, int
 
 
 def conferir(destino: Path, codigos: set[str], nomes: set[str], arquivos_de_entrada: set[str], nomes_permitidos: set[str] = frozenset(),
-             unidades: set[str] = frozenset()) -> list[str]:
-    """Lista de problemas (tipo e contagem); vazia quando as saídas podem ficar."""
+             unidades: set[str] = frozenset(), sentinela: bool = False) -> list[str]:
+    """Lista de problemas (tipo e contagem); vazia quando as saídas podem ficar. sentinela: a rodada gravou as figuras da sentinela."""
     problemas = []
-    alheios = sorted(r for p in destino.rglob("*") if (r := p.relative_to(destino).as_posix()) not in PREVISTOS + PASTAS)
+    arquivos, pastas = previstos(sentinela)
+    alheios = sorted(r for p in destino.rglob("*") if (r := p.relative_to(destino).as_posix()) not in arquivos + pastas)
     if alheios:
         problemas.append(f"arquivo ou pasta que o programa não gravou na pasta da rodada: {len(alheios)}")
-    faltam = [n for n in PREVISTOS if not (destino / n).is_file()]
+    faltam = [n for n in arquivos if not (destino / n).is_file()]
     if faltam:
         problemas.append(f"saída prevista que não foi gravada: {', '.join(faltam)}")
     textos, inteiros, ilegiveis, geometria = _unidades(destino)
@@ -204,9 +214,10 @@ def conferir(destino: Path, codigos: set[str], nomes: set[str], arquivos_de_entr
 
 def apagar(destino: Path) -> None:
     """Apaga o que o programa gravou nesta rodada (e a pasta, se ficar vazia). Arquivo alheio não é tocado."""
-    for n in PREVISTOS:
+    arquivos, pastas = previstos(True)
+    for n in arquivos:
         (destino / n).unlink(missing_ok=True)
-    for d in sorted(PASTAS, key=len, reverse=True) + [""]:
+    for d in sorted(pastas, key=len, reverse=True) + [""]:
         try:
             (destino / d).rmdir()
         except OSError:
