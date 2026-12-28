@@ -60,7 +60,8 @@ O QUE SAI (78 arquivos, ou 84 com a sentinela; só contagens)
        1  amostras analisadas por semana e positividade de cada vírus (% das amostras analisadas)
        2  amostras positivas por semana e participação de cada vírus (% das positivas)
        3  casos de SRAG por semana, por classificação final
-       4  vírus identificados por RT-PCR nos casos de SRAG, por semana
+       4  vírus identificados por RT-PCR nos casos de SRAG, por semana (o número sobre a barra soma os vírus: um caso
+          com dois vírus conta duas vezes)
        5  casos de SRAG das últimas quatro semanas por faixa de idade e sexo
        6  casos de SRAG das últimas quatro semanas por município de residência, com os dez municípios com mais casos
      Todo eixo de valor começa no zero. A faixa sombreada no fim das figuras por semana marca as quatro últimas

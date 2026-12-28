@@ -93,7 +93,7 @@ Só contagens.
 | 1 | amostras analisadas por semana e positividade de cada vírus (% das amostras analisadas) |
 | 2 | amostras positivas por semana e participação de cada vírus (% das positivas) |
 | 3 | casos de SRAG por semana, por classificação final |
-| 4 | vírus identificados por RT-PCR nos casos de SRAG, por semana |
+| 4 | vírus identificados por RT-PCR nos casos de SRAG, por semana; o número sobre a barra soma os vírus (um caso com dois vírus conta duas vezes) |
 | 5 | casos de SRAG das últimas quatro semanas por faixa de idade e sexo |
 | 6 | casos de SRAG das últimas quatro semanas por município de residência, com os dez municípios com mais casos |
 
@@ -109,7 +109,7 @@ Abas da planilha `tabelas_do_informe.xlsx`, na ordem do informe (o sumário as a
 | 1. GAL | Fig 1 GAL positividade, Fig 2 GAL entre positivas | a figura da rodada e, embaixo, a tabela dela, por semana |
 | | GAL nas três janelas | quatro últimas semanas, quatro anteriores e mesmas semanas do ano anterior: amostras, positividade geral e de cada vírus |
 | | GAL 4 sem por idade, por região | o mesmo, nas quatro últimas semanas, por faixa etária e por região de saúde |
-| 2. SRAG | Fig 3 SRAG classificação, Fig 4 SRAG vírus | a figura e a tabela por semana |
+| 2. SRAG | Fig 3 SRAG classificação, Fig 4 SRAG vírus | a figura e a tabela por semana, com n e % (na Fig 4: casos, casos com algum vírus, vírus identificados e cada vírus) |
 | | SRAG classificação 4 sem, SRAG vírus 4 sem | as quatro últimas semanas, com % e gráfico de barras |
 | | Fig 5 Idade e sexo, Fig 6 Municípios 4 sem | a figura e a tabela das quatro semanas |
 | | SRAG vírus por idade | quatro últimas semanas: casos, com algum vírus e cada vírus por RT-PCR |

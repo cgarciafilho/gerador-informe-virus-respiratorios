@@ -254,6 +254,7 @@ def compute(srag: pd.DataFrame, anteriores: pd.DataFrame | None, gal: pd.DataFra
     count = lambda x: {k: int(len(x) if c is None else (x["com_virus"] & x[c]).sum()) for k, c in vcols.items()}
     T["virus_idade"] = [dict(nome=n, **count(four[four["idade_g"].eq(n)])) for n in [n for n, *_ in AGES] + [UNKNOWN] if four["idade_g"].eq(n).any()]
     T["virus_total"] = dict(nome="Ceará", **count(four))
+    T["com_virus_semana"] = {str(w): int((per["wk"].eq(w) & per["com_virus"]).sum()) for w in weeks}
     cd = lambda c: per[c].astype("string").str.strip().fillna("")
     sev = per.assign(uti=cd("UTI").eq("1"), uti_sem=~cd("UTI").isin(["1", "2"]), vni=cd("SUPORT_VEN").eq("2"), vi=cd("SUPORT_VEN").eq("1"), ven_sem=~cd("SUPORT_VEN").isin(["1", "2", "3"]),
                      obito=cd("EVOLUCAO").eq("2"), obito_outras=cd("EVOLUCAO").eq("3"), evo_sem=~cd("EVOLUCAO").isin(["1", "2", "3"]))

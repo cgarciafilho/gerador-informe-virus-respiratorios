@@ -190,7 +190,7 @@ def desenhar(S: dict, sizes: dict[int, int], regiao: str | None = None) -> dict[
         1: weekly(weeks, bars("amostras", "Amostras analisadas", "#d9d4be"), sizes[1], "Amostras", line("amostras"), "Positividade", True),
         2: weekly(weeks, bars("positivas", "Amostras positivas", "#d3d7db"), sizes[2], "Amostras positivas", line("positivas"), "% das positivas", True),
         3: weekly(weeks, [(k, n, c, {w: cl[w][k] for w in weeks}) for k, n, c in CLASSE], sizes[3], "Casos de SRAG", labels=True),
-        4: weekly(weeks, [(k, n, c, {w: vi[w][k] for w in weeks}) for k, n, c in SRAG_VIRUS], sizes[4], "Vírus identificados"),
+        4: weekly(weeks, [(k, n, c, {w: vi[w][k] for w in weeks}) for k, n, c in SRAG_VIRUS], sizes[4], "Vírus identificados", labels=True),
         5: age_sex(S["idade"], sizes[5], folga=regiao is not None),
         6: city_map(S["mun"], S["top10"], S["nomes"], dict(zip(reg["cod_mun_res"], reg["sr"])), sizes[6], regiao=regiao)}
 

@@ -213,6 +213,18 @@ def main() -> int:
                 and soma(3) == n["srag.casos"]["valor"] and soma(5) + s["idade_fora"] == n["srag4.casos"]["valor"] and soma(6) == n["srag4.casos"]["valor"],
                 "T33 os valores desenhados somam os totais da tabela (Figuras 1, 2, 3, 5 e 6)")
         confere(soma(4) == sum(sum(v.values()) for v in s["virus"].values()), "T34 a Figura 4 desenha todos os vírus identificados da série")
+
+        def rotulos(r) -> list[int]:                           # os números deitados sobre as barras, na ordem das semanas
+            return [int(e.text.replace(".", "")) for e in r.iter(NS + "text") if e.get("paint-order") == "stroke"]
+        topo4 = lambda v: [sum(x.values()) for _, x in sorted(v.items(), key=lambda kv: int(kv[0]))]   # semana sem vírus: 0, como nas Figuras 1 a 3
+        rot4 = {"Ceará": rotulos(raiz[4])}
+        esp4 = {"Ceará": topo4(s["virus"])}
+        for r, Sr in json.loads((saida / "series_regioes.json").read_text(encoding="utf-8")).items():
+            rot4[r] = rotulos(ET.fromstring((saida / "figuras" / r / "figura_4.svg").read_text(encoding="utf-8")))
+            esp4[r] = topo4(Sr["virus"])
+        mais1 = [esp4["Ceará"][0] + 1] + esp4["Ceará"][1:]
+        confere(rot4 == esp4 and len(rot4) == 6 and rot4["Ceará"] != mais1 and rot4["Ceará"],
+                "T67 Figura 4 (estado e regiões): o número sobre cada barra é a soma dos vírus da semana; controle (um a mais) acusado")
         todas = sum(rodar_informe.saidas.FIGURAS_DE.values(), ())
         confere(all((saida / f).read_bytes() == (tmp / "b" / "saida" / "informe_30_2026-12-16" / f).read_bytes() for f in todas),
                 "T35 duas rodadas com os mesmos arquivos (em outra ordem) dão figuras idênticas byte a byte, SVG e PNG (estado e regiões)")
@@ -349,9 +361,16 @@ def main() -> int:
         volta = all(ws["A3"].hyperlink is not None and ws["A3"].hyperlink.location == "'Sumário'!A1" for ws in wb.worksheets[1:])
         confere(wb.sheetnames[0] == "Sumário" and sorted(nomes_alvo) == sorted(wb.sheetnames[1:]) and volta,
                 f"T54 planilha: sumário na primeira aba com um link para cada uma das outras {len(wb.sheetnames) - 1} abas, e cada aba com link de volta")
-        sem_cinza = [ws.title for ws in wb.worksheets if ws.title.startswith(("Fig 1", "Fig 3", "Óbitos por semana"))
+        sem_cinza = [ws.title for ws in wb.worksheets if ws.title.startswith(("Fig 1", "Fig 3", "Fig 4", "Óbitos por semana"))
                      and not any(c.fill.fgColor.rgb in ("00E7E6E6", "FFE7E6E6") for row in ws.iter_rows(min_row=7) for c in row[:1])]
         confere(not sem_cinza, f"T55 planilha: as quatro últimas semanas em cinza nas abas por semana (sem cinza: {sem_cinza})")
+        f4 = [[c for c in r] for r in wb["Fig 4 SRAG vírus"].iter_rows(min_row=5, values_only=True) if r[0] and (str(r[0]).startswith("SE ") or r[0] == "Total")]
+        cvs = json.loads((d11 / "tabelas_auxiliares.json").read_text(encoding="utf-8"))["tabelas"]["com_virus_semana"]
+        n11, s11 = (json.loads((d11 / f"{x}.json").read_text(encoding="utf-8")) for x in ("numeros", "series"))
+        confere(len(f4) == len(s11["weeks"]) + 1 and f4[-1][1:3] == [n11["srag.casos"]["valor"], n11["srag.com_virus"]["valor"]]
+                and sum(cvs[str(w)] for w in s11["last4"]) == n11["srag4.com_virus"]["valor"] and sum(r[4] for r in f4[:-1]) == f4[-1][4]
+                and all(r[4] == sum(r[5::2]) and max(r[5::2]) <= r[2] <= r[1] for r in f4),
+                "T68 planilha, aba da Figura 4: casos e casos com algum vírus fecham com os números do informe; vírus identificados = soma dos sete")
         ORDEM = ["Sumário", "Fig 1 GAL positividade", "Fig 2 GAL entre positivas", "GAL nas três janelas", "GAL 4 sem por idade", "GAL 4 sem por região",
                  "Fig 3 SRAG classificação", "SRAG classificação 4 sem", "Fig 4 SRAG vírus", "SRAG vírus 4 sem", "Fig 5 Idade e sexo",
                  "Fig 6 Municípios 4 sem", "SRAG vírus por idade", "Casos por ano", "Atraso de digitação", "Janelas por região",

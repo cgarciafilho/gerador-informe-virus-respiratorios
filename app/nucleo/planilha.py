@@ -324,12 +324,21 @@ def gravar(destino: Path, numeros: dict, series: dict, aux: dict, figuras_png: d
     a.fechar()
 
     a = aba("Fig 4 SRAG vírus", TIT[4],
-            "Residentes no Ceará. Só número: um caso pode ter mais de um vírus, e a série não traz quantos casos da semana tiveram algum vírus. "
-            "A % entre os casos com algum vírus está na aba \"SRAG vírus 4 sem\" e em \"Números do texto\".", "figura_4")
+            "Residentes no Ceará. Com algum vírus: % dos casos da semana. Cada vírus: % dos casos com algum vírus. Vírus identificados = número sobre "
+            "a barra (soma dos sete vírus; um caso com dois vírus conta duas vezes).", "figura_4")
     figura(a, 4)
-    linhas = [[se(w)] + [virus[w][k] for k, _ in VIRUS_SRAG] for w in weeks]
-    linhas.append(["Total"] + [sum(virus[w][k] for w in weeks) for k, _ in VIRUS_SRAG])
-    a.tabela([], ["Semana"] + [n for _, n in VIRUS_SRAG], linhas, ["@"] + [INT] * len(VIRUS_SRAG), cinza=cinza_de(weeks), total=True)
+    cv = {int(w): v for w, v in T["com_virus_semana"].items()}
+
+    def linha_virus(nome, casos, com, v):
+        return [nome, casos, *_n_pct(com, casos), sum(v.values())] + sum((_n_pct(v[k], com) for k, _ in VIRUS_SRAG), [])
+    linhas = [linha_virus(se(w), sum(classe[w].values()), cv[w], virus[w]) for w in weeks]
+    linhas.append(linha_virus("Total", ntc, sum(cv.values()), {k: sum(virus[w][k] for w in weeks) for k, _ in VIRUS_SRAG}))
+    a.nota("\"Com algum vírus\" conta também a ficha com teste de antígeno positivo, encerrada como COVID-19 ou com vírus fora dos sete; por isso pode "
+           "ser maior que \"Vírus identificados\", que só conta os sete vírus por RT-PCR.")
+    a.tabela([("", 2), ("Com algum vírus", 2), ("", 1)] + [(n, 2) for _, n in VIRUS_SRAG],
+             ["Semana", "Casos", "n", "% dos casos", "Vírus identificados"] + ["n", "%"] * len(VIRUS_SRAG), linhas,
+             ["@", INT, INT, PCT, INT] + [INT, PCT] * len(VIRUS_SRAG), pct=[4] + [7 + 2 * j for j in range(len(VIRUS_SRAG))],
+             cinza=cinza_de(weeks), total=True)
     a.fechar()
 
     cv4 = T["virus_total"]["com_virus"]
