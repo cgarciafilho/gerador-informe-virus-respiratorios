@@ -1,8 +1,8 @@
 # Gerador do informe de vírus respiratórios (SIVEP-Gripe + GAL)
 
-**Baixar para Windows (versão 0.6.0):**
-[gerador_informe_virus_respiratorios_v0.6.0.zip](https://github.com/cgarciafilho/gerador-informe-virus-respiratorios/releases/download/v0.6.0/gerador_informe_virus_respiratorios_v0.6.0.zip)
-(37 MB, já com o Python e as bibliotecas; SHA-256 `9b42aa65e2681baf1b95d9851f4bb11247d1d7d4775f334cec70075516e93396`).
+**Baixar para Windows (versão 0.6.1):**
+[gerador_informe_virus_respiratorios_v0.6.1.zip](https://github.com/cgarciafilho/gerador-informe-virus-respiratorios/releases/download/v0.6.1/gerador_informe_virus_respiratorios_v0.6.1.zip)
+(37 MB, já com o Python e as bibliotecas; SHA-256 `ec96bc6c5fe9b60eefff98ce14de68f2561227a2497d7d14b1444f48f84aea3f`).
 Descompacte e leia o `LEIA-ME.txt`.
 
 **Em teste.** Lê as exportações e grava os números, as séries, as figuras e as tabelas auxiliares. As versões 0.3.0 e 0.5.0
